@@ -10,3 +10,4 @@ page-*.png
 *.fls
 *.log
 *.out
+.figbuild/

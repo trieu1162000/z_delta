@@ -1,0 +1,3 @@
+algorithm,compr_data_bytes,mem_used_bytes,pages
+LZ4,48503271,50913280,46234
+Zstd,31360668,33665024,46234

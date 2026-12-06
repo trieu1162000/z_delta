@@ -1,0 +1,5 @@
+arm,bytes,vs_page_pct
+page_zstd,3472334,0.00
+same_va,3174114,8.59
+content_top1,3318300,4.44
+content_top4,3234625,6.85

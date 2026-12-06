@@ -1,0 +1,7 @@
+app,arm,reps,hot_p95_us,cold_p95_us,zram_after_kb,bd_writes,compr_freed_kb
+documentsui,mmd,3,58.7,47.3,9503,15769,25633
+documentsui,zram-only,1,48.0,25.0,34116,0,0
+messaging,mmd,3,56.0,35.0,10700,16207,28479
+messaging,zram-only,1,41.0,23.0,39820,0,0
+settings,mmd,3,57.3,48.3,8816,15016,28837
+settings,zram-only,1,50.0,33.0,33444,0,0
