@@ -1,0 +1,63 @@
+% Shared SOSP/OSDI serif styling and colorblind-safe palette for z_delta figures
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{libertine}
+\usepackage[libertine]{newtxmath}
+\usepackage{tikz}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usepgfplotslibrary{groupplots}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,fit,calc,patterns,patterns.meta}
+
+% Architectural pastel fills
+\definecolor{cSky}{RGB}{214,232,250}
+\definecolor{cSand}{RGB}{252,229,192}
+\definecolor{cMint}{RGB}{205,232,213}
+\definecolor{cCoral}{RGB}{247,212,212}
+\definecolor{cGray}{RGB}{234,236,239}
+\definecolor{cGrayMid}{RGB}{224,227,232}
+\definecolor{cGrayLt}{RGB}{242,243,246}
+
+% Unified grayscale-distinguishable palette
+\definecolor{zdGray}{HTML}{4D4D4D}
+\definecolor{zdBlue}{HTML}{2B6CB0}
+\definecolor{zdAmber}{HTML}{D97706}
+\definecolor{zdTeal}{HTML}{0F8B7D}
+\definecolor{deadline}{HTML}{C53030}
+
+\pgfplotsset{
+  zd axis/.style={
+    tick label style={font=\rmfamily\fontsize{6.6}{7.4}\selectfont},
+    label style={font=\rmfamily\fontsize{7.2}{8.0}\selectfont},
+    title style={font=\rmfamily\bfseries\fontsize{7.8}{8.8}\selectfont, yshift=-2pt},
+    legend style={font=\rmfamily\fontsize{7.0}{7.8}\selectfont, draw=none, fill=none},
+    axis line style={black!70, line width=0.55pt},
+    tick style={black!70, line width=0.45pt},
+    xtick pos=bottom,
+    ytick pos=left,
+    ymajorgrids,
+    grid style={densely dotted, black!20},
+    every axis plot/.append style={line width=0.95pt, mark size=1.7pt},
+    every error bar/.append style={line width=0.55pt, solid}
+  }
+}
+
+\tikzset{
+  pbox/.style={
+    draw=black!85, rounded corners=3pt, line width=0.6pt,
+    minimum height=0.50cm, inner xsep=5pt, inner ysep=2pt, align=center
+  },
+  modbox/.style={
+    draw=black!85, rounded corners=2.5pt, line width=0.58pt,
+    inner xsep=5pt, inner ysep=2.5pt, align=center,
+    font=\rmfamily\fontsize{6.5}{7.4}\selectfont
+  },
+  cnumblk/.style={
+    circle, fill=black, text=white, minimum size=3.5mm, inner sep=0pt,
+    font=\sffamily\bfseries\fontsize{6.0}{6.8}\selectfont
+  },
+  carrow/.style={-{Latex[length=1.4mm,width=0.95mm]}, draw=black!85, line width=0.65pt},
+  parrow/.style={-{Latex[length=1.35mm,width=0.9mm]}, draw=deadline!90!black, densely dashed, line width=0.62pt},
+  tbar/.style={draw=black!80, line width=0.48pt},
+  lbl/.style={font=\rmfamily\fontsize{6.4}{7.3}\selectfont}
+}

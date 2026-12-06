@@ -3,4 +3,7 @@ check:
 	python3 scripts/check_results.py
 	python3 -m py_compile module/tools/*.py scripts/*.py
 
-.PHONY: check
+figures:
+	./figures/render.sh
+
+.PHONY: check figures

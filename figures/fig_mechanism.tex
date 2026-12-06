@@ -1,0 +1,98 @@
+\documentclass[border=4pt]{standalone}
+\input{figures/common.tex}
+
+\begin{document}
+\begin{tikzpicture}[x=1cm, y=1cm, font=\rmfamily\fontsize{7.0}{8.0}\selectfont]
+\path[use as bounding box] (0,0) rectangle (17.6,4.95);
+
+% Userspace / Kernel divider
+\draw[black!85, line width=0.85pt] (0.04,3.10) -- (17.56,3.10);
+\node[anchor=south west, font=\rmfamily\bfseries\fontsize{7.2}{8.2}\selectfont] at (0.04,3.15) {Userspace};
+\node[anchor=north west, font=\rmfamily\bfseries\fontsize{7.2}{8.2}\selectfont] at (0.04,3.05) {Kernel Store};
+
+% ============================================================================
+% TOP: Page Flow (y = 3.50 .. 4.78)
+% ============================================================================
+\node[pbox, fill=cMint, minimum width=2.45cm, minimum height=0.82cm] (t) at (2.45,4.14)
+  {\textbf{Zygote Page $T$}\\[-1pt]\fontsize{5.7}{6.5}\selectfont live VA base};
+\node[pbox, fill=cSand, minimum width=2.45cm, minimum height=0.82cm] (p) at (6.30,4.14)
+  {\textbf{App Page $P$}\\[-1pt]\fontsize{5.7}{6.5}\selectfont private COW};
+\node[pbox, fill=cCoral, minimum width=2.45cm, minimum height=0.82cm] (d) at (10.15,4.14)
+  {\textbf{Delta $D$}\\[-1pt]\fontsize{5.7}{6.5}\selectfont $P \oplus T$};
+\node[pbox, fill=cSky, minimum width=2.75cm, minimum height=0.82cm] (c) at (14.40,4.14)
+  {\textbf{Size Comparison}\\[-1pt]\fontsize{5.7}{6.5}\selectfont delta vs.\ page};
+
+\draw[carrow] (t.east) -- (p.west);
+\draw[carrow] (p.east) -- (d.west);
+\draw[carrow] (d.east) -- (c.west);
+
+% ============================================================================
+% STAGE 1: VA Lookup (x = 0.24 .. 4.50)
+% ============================================================================
+\draw[rounded corners=3pt, draw=black!50, densely dashed, line width=0.55pt]
+  (0.24,0.18) rectangle (4.50,2.66);
+\node[cnumblk] at (0.50,2.40) {1};
+\node[anchor=west, font=\rmfamily\bfseries\fontsize{7.0}{8.0}\selectfont] at (0.76,2.40) {VA Lookup};
+
+% Stacked Template Table card
+\draw[rounded corners=2.5pt, draw=black!65, fill=cGrayMid, line width=0.52pt] (0.64,1.26) rectangle (4.22,2.02);
+\draw[rounded corners=2.5pt, draw=black!75, fill=cGrayLt, line width=0.52pt] (0.56,1.18) rectangle (4.14,1.94);
+\draw[rounded corners=2.5pt, draw=black!85, fill=cMint, line width=0.58pt] (0.48,1.10) rectangle (4.06,1.86);
+\node[lbl, align=center] at (2.27,1.48) {\textbf{Template Table}\\[-1pt]\fontsize{5.7}{6.5}\selectfont VA $\to$ live $T$};
+
+\node[modbox, fill=cGray, minimum width=3.58cm, minimum height=0.56cm] (epoch) at (2.27,0.58)
+  {\textbf{Epoch Guard}\\[-1pt]\fontsize{5.7}{6.5}\selectfont stale / missing $\to$ fallback};
+
+\draw[carrow] (2.45,3.73) -- (2.45,2.66);
+\draw[{Latex[length=1.2mm]}-{Latex[length=1.2mm]}, densely dashed, black!70, line width=0.55pt]
+  (2.27,1.10) -- (2.27,0.86);
+
+% ============================================================================
+% STAGE 2: Size Gate (x = 4.92 .. 9.52)
+% ============================================================================
+\draw[rounded corners=3pt, draw=black!50, densely dashed, line width=0.55pt]
+  (4.92,0.18) rectangle (9.52,2.66);
+\node[cnumblk] at (5.18,2.40) {2};
+\node[anchor=west, font=\rmfamily\bfseries\fontsize{7.0}{8.0}\selectfont] at (5.44,2.40) {Size Gate};
+
+\node[modbox, fill=cCoral, minimum width=3.92cm, minimum height=0.64cm] (dpath) at (7.22,1.66)
+  {\textbf{Delta Path}\\[-1pt]\fontsize{5.7}{6.5}\selectfont $\texttt{Zstd}(D) + \text{meta}$};
+\node[modbox, fill=cSand, minimum width=3.92cm, minimum height=0.64cm] (ppath) at (7.22,0.68)
+  {\textbf{Normal Page Path}\\[-1pt]\fontsize{5.7}{6.5}\selectfont $\texttt{Zstd}(P)$};
+
+\draw[carrow] (4.50,1.66) -- (dpath.west);
+\draw[parrow] (epoch.east) -| (4.72,0.68) -- (ppath.west);
+
+% ============================================================================
+% STAGE 3: Hash Store (x = 9.94 .. 14.12)
+% ============================================================================
+\draw[rounded corners=3pt, draw=black!50, densely dashed, line width=0.55pt]
+  (9.94,0.18) rectangle (14.12,2.66);
+\node[cnumblk] at (10.20,2.40) {3};
+\node[anchor=west, font=\rmfamily\bfseries\fontsize{7.0}{8.0}\selectfont] at (10.46,2.40) {Hash Store};
+
+\node[modbox, fill=cMint, minimum width=3.52cm, minimum height=0.64cm] (dblob) at (12.03,1.66)
+  {\textbf{Delta Blob}\\[-1pt]\fontsize{5.7}{6.5}\selectfont smaller than page};
+\node[modbox, fill=cSky, minimum width=3.52cm, minimum height=0.64cm] (pblob) at (12.03,0.68)
+  {\textbf{Normal Blob}\\[-1pt]\fontsize{5.7}{6.5}\selectfont fallback entry};
+
+\draw[carrow] (dpath.east) -- (dblob.west);
+\draw[carrow] (ppath.east) -- (pblob.west);
+
+% ============================================================================
+% RIGHT: Restore Path (x = 14.52 .. 17.44)
+% ============================================================================
+\draw[rounded corners=3pt, draw=black!75, fill=white, line width=0.60pt]
+  (14.52,0.18) rectangle (17.44,2.66);
+\node[font=\rmfamily\bfseries\fontsize{6.9}{7.8}\selectfont] at (15.98,2.42) {Restore Path};
+
+\node[modbox, fill=cMint, minimum width=2.48cm, minimum height=0.64cm] (r1) at (15.98,1.66)
+  {\textbf{Delta Decode}\\[-1pt]\fontsize{5.7}{6.5}\selectfont $\texttt{Zstd}^{-1} \oplus T$};
+\node[modbox, fill=cSky, minimum width=2.48cm, minimum height=0.64cm] (r2) at (15.98,0.68)
+  {\textbf{Hash Verify}\\[-1pt]\fontsize{5.7}{6.5}\selectfont byte-exact check};
+
+\draw[carrow] (dblob.east) -- (r1.west);
+\draw[carrow] (pblob.east) -- (r2.west);
+\draw[carrow] (r1.south) -- (r2.north);
+\end{tikzpicture}
+\end{document}

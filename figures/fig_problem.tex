@@ -1,0 +1,101 @@
+\documentclass[border=4pt]{standalone}
+\input{figures/common.tex}
+
+\begin{document}
+\begin{tikzpicture}[x=1cm, y=1cm, font=\rmfamily\fontsize{7.0}{8.0}\selectfont]
+\path[use as bounding box] (0,0) rectangle (17.6,4.85);
+
+% ============================================================================
+% LEFT PANEL (a): Zygote-App COW Divergence
+% ============================================================================
+\node[font=\rmfamily\bfseries\fontsize{8.2}{9.4}\selectfont, text=black]
+  at (4.20,4.62) {(a) Zygote--App COW Divergence};
+
+% Process / Store divider
+\draw[black!85, line width=0.85pt] (0.04,2.38) -- (8.36,2.38);
+\node[anchor=south west, font=\rmfamily\bfseries\fontsize{7.2}{8.2}\selectfont] at (0.04,2.43) {Zygote / App};
+\node[anchor=north west, font=\rmfamily\bfseries\fontsize{7.2}{8.2}\selectfont] at (0.04,2.33) {Compressed Store};
+
+% Top: Zygote -> Exact COW & Private COW
+\node[pbox, fill=cMint, minimum width=2.25cm, minimum height=0.84cm] (zyg) at (1.50,3.56)
+  {\textbf{Zygote Page $T$}\\[-1pt]\fontsize{5.8}{6.6}\selectfont shared base};
+
+\node[pbox, fill=cSky, minimum width=2.10cm, minimum height=0.76cm] (ex) at (4.42,4.00)
+  {\textbf{Exact COW}\\[-1pt]\fontsize{5.7}{6.5}\selectfont $P = T$ (excluded)};
+
+\node[pbox, fill=cSand, minimum width=2.10cm, minimum height=0.76cm] (priv) at (4.42,3.02)
+  {\textbf{Private COW}\\[-1pt]\fontsize{5.7}{6.5}\selectfont $P \neq T$, same VA};
+
+\node[pbox, fill=cCoral, minimum width=1.96cm, minimum height=0.76cm] (delt) at (7.22,3.02)
+  {\textbf{Delta $D$}\\[-1pt]\fontsize{5.7}{6.5}\selectfont $P \oplus T$};
+
+\draw[carrow] (zyg.east) -- ++(0.30,0) |- (ex.west);
+\draw[carrow] (zyg.east) -- ++(0.30,0) |- (priv.west);
+\draw[carrow] (priv.east) -- (delt.west);
+
+% Bottom: 2 mini comparison cards
+\draw[rounded corners=2.5pt, draw=black!65, fill=cGrayLt, line width=0.55pt] (0.20,0.14) rectangle (4.06,1.88);
+\node[cnumblk] at (0.48,1.62) {1};
+\node[anchor=west, font=\rmfamily\bfseries\fontsize{6.6}{7.4}\selectfont] at (0.72,1.62) {Per-Page \texttt{zram}};
+% Mini page bar
+\filldraw[tbar, fill=cSand] (0.52,0.88) rectangle (2.10,1.22);
+\node[lbl] at (1.31,1.05) {\texttt{Zstd(P)}};
+\draw[carrow] (2.16,1.05) -- (2.54,1.05);
+\node[modbox, fill=cGray, minimum width=1.22cm, minimum height=0.46cm] at (3.24,1.05) {\textbf{31.36\,MB}};
+\node[lbl, text=black!75] at (2.13,0.42) {Independent per-page compression};
+
+\draw[rounded corners=2.5pt, draw=black!65, fill=cGrayLt, line width=0.55pt] (4.30,0.14) rectangle (8.24,1.88);
+\node[cnumblk] at (4.58,1.62) {2};
+\node[anchor=west, font=\rmfamily\bfseries\fontsize{6.6}{7.4}\selectfont] at (4.82,1.62) {Same-VA Delta};
+\filldraw[tbar, fill=cCoral] (4.56,0.88) rectangle (6.16,1.22);
+\node[lbl] at (5.36,1.05) {\texttt{Zstd(P$\oplus$T)}};
+\draw[carrow] (6.22,1.05) -- (6.60,1.05);
+\node[modbox, fill=cMint, minimum width=1.34cm, minimum height=0.46cm] at (7.36,1.05) {\textbf{28.97\,MB}};
+\node[lbl, text=zdTeal!90!black] at (6.27,0.42) {\textbf{Retains template structure}};
+
+% Vertical separator
+\draw[black!22, line width=0.65pt] (8.56,0.12) -- (8.56,4.72);
+
+% ============================================================================
+% RIGHT PANEL (b): Footprint & Encoding Paths
+% ============================================================================
+\node[font=\rmfamily\bfseries\fontsize{8.2}{9.4}\selectfont, text=black]
+  at (13.12,4.62) {(b) Per-Page Footprint Paths (8 Apps)};
+
+% Legend strip
+\filldraw[draw=black!80, fill=cGray, line width=0.45pt] (9.10,4.12) rectangle (9.34,4.30);
+\node[anchor=west, lbl] at (9.40,4.21) {LZ4 / Zstd};
+\filldraw[draw=black!80, fill=cMint, line width=0.45pt] (11.20,4.12) rectangle (11.44,4.30);
+\node[anchor=west, lbl] at (11.50,4.21) {Delta Store};
+\filldraw[draw=black!80, fill=cSand, line width=0.45pt] (13.38,4.12) rectangle (13.62,4.30);
+\node[anchor=west, lbl] at (13.68,4.21) {Template $T$};
+\filldraw[draw=black!80, fill=cSky, line width=0.45pt] (15.54,4.12) rectangle (15.78,4.30);
+\node[anchor=west, lbl] at (15.84,4.21) {Fallback};
+
+% Scaled footprint bars (x: 10.60 .. 17.30, max 50 MB => scale 0.132 cm/MB)
+\node[anchor=east, font=\rmfamily\bfseries\fontsize{6.6}{7.4}\selectfont] at (10.42,3.44) {\texttt{zram} LZ4};
+\filldraw[tbar, fill=cGray] (10.56,3.20) rectangle (16.96,3.68);
+\node[lbl] at (13.76,3.44) {\textbf{48.50\,MB} (46,234 pages)};
+
+\node[anchor=east, font=\rmfamily\bfseries\fontsize{6.6}{7.4}\selectfont] at (10.42,2.56) {\texttt{zram} Zstd};
+\filldraw[tbar, fill=cGrayMid] (10.56,2.32) rectangle (14.70,2.80);
+\node[lbl] at (12.63,2.56) {\textbf{31.36\,MB}};
+
+\node[anchor=east, font=\rmfamily\bfseries\fontsize{6.6}{7.4}\selectfont] at (10.42,1.68) {\textbf{\texttt{z\_delta} (gross)}};
+\filldraw[tbar, fill=cMint] (10.56,1.44) rectangle (14.27,1.92);
+\node[lbl] at (12.41,1.68) {\textbf{28.09\,MB}};
+\node[anchor=west, font=\rmfamily\bfseries\fontsize{6.4}{7.2}\selectfont, text=zdTeal!90!black]
+  at (14.84,1.68) {$-12.58\%$};
+
+\node[anchor=east, font=\rmfamily\bfseries\fontsize{6.6}{7.4}\selectfont] at (10.42,0.80) {\textbf{\texttt{z\_delta} (+T)}};
+\filldraw[tbar, fill=cMint] (10.56,0.56) rectangle (14.27,1.04);
+\filldraw[tbar, fill=cSand] (14.27,0.56) rectangle (14.39,1.04);
+\node[lbl] at (12.41,0.80) {\textbf{28.97\,MB}};
+\node[anchor=west, font=\rmfamily\bfseries\fontsize{6.4}{7.2}\selectfont, text=zdTeal!90!black]
+  at (14.84,0.80) {$-9.57\%$ net ($+10.6\%$ cap.)};
+
+% Reference Zstd vertical dashed line
+\draw[deadline, densely dashed, line width=0.65pt] (14.70,0.34) -- (14.70,3.04);
+\node[font=\rmfamily\fontsize{5.8}{6.6}\selectfont, text=deadline, anchor=north] at (14.70,0.30) {Zstd baseline};
+\end{tikzpicture}
+\end{document}
