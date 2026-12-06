@@ -1,0 +1,12 @@
+build/
+*.ko
+*.o
+*.bin
+page-*.png
+*.aux
+*.bbl
+*.blg
+*.fdb_latexmk
+*.fls
+*.log
+*.out
