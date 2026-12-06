@@ -43,6 +43,13 @@
                         <div class="column has-text-centered">
                             <div class="publication-links">
                                 <span class="link-block">
+                                    <a href="assets/paper-m.pdf" target="_blank"
+                                        class="external-link button is-normal is-rounded is-dark">
+                                        <span class="icon"><i class="fas fa-file-pdf"></i></span>
+                                        <span>Paper</span>
+                                    </a>
+                                </span>
+                                <span class="link-block">
                                     <a href="https://github.com/trieu1162000/z_delta" target="_blank"
                                         class="external-link button is-normal is-rounded is-dark">
                                         <span class="icon"><i class="fab fa-github"></i></span>
@@ -113,6 +120,31 @@
     </section>
 
     <section class="section">
+        <div class="container is-max-desktop content">
+            <h2 class="title is-3">Introduction and Motivation</h2>
+            <div class="content has-text-justified">
+                <p>
+                    Android app processes are forked from a preloaded <b>zygote</b>.
+                    Initially shared pages are copy-on-write; a page written by the
+                    child becomes private.  <b>zram</b> compresses those private
+                    anonymous pages, but it makes the decision one page at a time.
+                    It does not know that a private page is a modified copy of a
+                    zygote page, so template-relative redundancy remains invisible.
+                </p>
+                <p>
+                    Prior work shows that related redundancy exists: AgentZip uses
+                    template-relative deltas for agent sandboxes, and Sparrow
+                    deduplicates similar Android pages.  What is missing is a direct
+                    measurement of the redundancy that survives <i>after</i> zram and
+                    a small kernel store that exercises the same-virtual-address
+                    template path.  This paper reports that measurement and a
+                    conservative prototype, not a new compression algorithm.
+                </p>
+            </div>
+        </div>
+    </section>
+
+    <section class="section">
         <div class="container is-max-desktop">
             <div class="columns is-centered has-text-centered">
                 <div class="column is-four-fifths">
@@ -151,6 +183,24 @@
                         </p>
                     </div>
                 </div>
+            </div>
+        </div>
+    </section>
+
+    <section class="section">
+        <div class="container is-max-desktop content">
+            <h2 class="title is-3">Implementation</h2>
+            <div class="content has-text-justified">
+                <p>
+                    The userspace prototype implements the full in/out policy on
+                    captured page populations.  The kernel prototype adds a
+                    runtime template table and a hash-keyed page store: a page is
+                    compressed with Zstd; the delta and normal paths are compared;
+                    the chosen blob is stored and later restored with byte-exact
+                    hash verification.  It is a store, not a swap hook: the
+                    COW-provenance classifier and zram/swap integration are future
+                    work.
+                </p>
             </div>
         </div>
     </section>
@@ -209,6 +259,29 @@
 
     <section class="section">
         <div class="container is-max-desktop content">
+            <h2 class="title is-3">Related Work</h2>
+            <div class="content has-text-justified">
+                <p>
+                    <b>Compressed memory.</b> zram is the Android compressed-swap
+                    baseline; zswap is a compressed swap cache; KSM merges exact
+                    anonymous pages.  Exact zram dedup was proposed but not merged.
+                    These systems operate per page or on exact equality, not on a
+                    zygote-relative base.
+                </p>
+                <p>
+                    <b>Template and similar-page redundancy.</b> AgentZip applies
+                    template-relative deltas to AI-agent sandboxes; Sparrow targets
+                    similar-page dedup on Android.  Our method overlaps the
+                    template-delta mechanism.  The contribution is the Android/zram
+                    measurement, the same-VA live-template store, and the negative
+                    content-search boundary.
+                </p>
+            </div>
+        </div>
+    </section>
+
+    <section class="section">
+        <div class="container is-max-desktop content">
             <h2 class="title">Limitations</h2>
             <div class="content has-text-justified">
                 <ul>
@@ -218,6 +291,25 @@
                     <li>Template residency under 128 MiB pressure is not yet measured.</li>
                     <li>Sparrow/AgentZip are not directly runnable on this Android/zram stack; no direct A/B.</li>
                 </ul>
+            </div>
+        </div>
+    </section>
+
+    <section class="section hero is-light">
+        <div class="container is-max-desktop content">
+            <h2 class="title is-3">Conclusion</h2>
+            <div class="content has-text-justified">
+                <p>
+                    After zram, generic page similarity is nearly exhausted, but
+                    same-VA zygote-relative deltas still produce a small,
+                    repeatable store-level win: 12.58% gross and 9.57% net on
+                    eight Android apps.  A kernel store prototype round-trips
+                    6,000 pages with zero failures; content-only search is not.
+                    The next step is the COW-provenance classifier and a swap
+                    hook, followed by a fixed-capacity system A/B.  Until then
+                    this is a small compressed-store result, not a zram
+                    replacement.
+                </p>
             </div>
         </div>
     </section>
