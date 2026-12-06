@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 420" width="1200" height="420">
+  <defs>
+    <style>
+      .box { fill: #ffffff; stroke: #3273dc; stroke-width: 2; rx: 10; }
+      .box2 { fill: #f5f7fb; stroke: #b5b5b5; stroke-width: 2; rx: 10; }
+      .t { font-family: 'Noto Sans', sans-serif; font-size: 15px; fill: #1f2d3d; }
+      .b { font-family: 'Noto Sans', sans-serif; font-size: 17px; font-weight: 700; fill: #1f2d3d; }
+      .s { font-family: 'Noto Sans', sans-serif; font-size: 12px; fill: #4a4a4a; }
+      .a { stroke: #3273dc; stroke-width: 2.5; fill: none; marker-end: url(#arr); }
+      .a2 { stroke: #8a8a8a; stroke-width: 2; fill: none; marker-end: url(#arr2); }
+    </style>
+    <marker id="arr" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto">
+      <path d="M0,0 L0,6 L9,3 z" fill="#3273dc"/>
+    </marker>
+    <marker id="arr2" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto">
+      <path d="M0,0 L0,6 L9,3 z" fill="#8a8a8a"/>
+    </marker>
+  </defs>
+  <rect width="1200" height="420" fill="#ffffff"/>
+  <text x="40" y="38" class="b" font-size="20">z_delta: same-VA zygote template → compressed delta</text>
+  <text x="40" y="62" class="s">A small live template table; no copy; per-page fallback to zram.</text>
+
+  <rect x="35" y="95" width="235" height="120" class="box"/>
+  <text x="55" y="123" class="b">zygote64</text>
+  <text x="55" y="147" class="t">stable shared pages</text>
+  <text x="55" y="169" class="s">VA → T; 1,201 used</text>
+  <text x="55" y="188" class="s">~4.9 MB raw / ~1.05 MB Zstd</text>
+
+  <rect x="315" y="95" width="210" height="120" class="box"/>
+  <text x="335" y="123" class="b">app COW page P</text>
+  <text x="335" y="147" class="t">private, differing</text>
+  <text x="335" y="169" class="s">same virtual address</text>
+
+  <rect x="570" y="95" width="190" height="120" class="box"/>
+  <text x="590" y="123" class="b">D = P ⊕ T</text>
+  <text x="590" y="147" class="t">one XOR</text>
+  <text x="590" y="169" class="s">template-relative delta</text>
+
+  <rect x="805" y="95" width="220" height="120" class="box"/>
+  <text x="825" y="123" class="b">choose smaller</text>
+  <text x="825" y="147" class="t">min Zstd(P), Zstd(D)</text>
+  <text x="825" y="169" class="s">exact P == T is not stored</text>
+
+  <rect x="1060" y="95" width="105" height="120" class="box2"/>
+  <text x="1075" y="123" class="b">store</text>
+  <text x="1075" y="147" class="s">(T_id,</text>
+  <text x="1075" y="165" class="s">blob)</text>
+  <text x="1075" y="190" class="s">or page</text>
+
+  <line x1="270" y1="155" x2="310" y2="155" class="a"/>
+  <line x1="525" y1="155" x2="565" y2="155" class="a"/>
+  <line x1="760" y1="155" x2="800" y2="155" class="a"/>
+  <line x1="1025" y1="155" x2="1055" y2="155" class="a"/>
+
+  <rect x="35" y="270" width="350" height="95" class="box2"/>
+  <text x="55" y="297" class="b">restore</text>
+  <text x="55" y="321" class="t">Zstd⁻¹(blob) ⊕ T → P</text>
+  <text x="55" y="342" class="s">hash verify; one decompress + one XOR</text>
+
+  <rect x="410" y="270" width="350" height="95" class="box2"/>
+  <text x="430" y="297" class="b">fallback</text>
+  <text x="430" y="321" class="t">template absent / invalid / not profitable</text>
+  <text x="430" y="342" class="s">store Zstd(P) as a normal page</text>
+
+  <rect x="785" y="270" width="380" height="95" class="box2"/>
+  <text x="805" y="297" class="b">what we do not do</text>
+  <text x="805" y="321" class="t">no content-only template search</text>
+  <text x="805" y="342" class="s">no flash writeback; no full swap hook yet</text>
+
+  <line x1="270" y1="215" x2="270" y2="265" class="a2"/>
+  <line x1="210" y1="215" x2="210" y2="265" class="a2"/>
+</svg>

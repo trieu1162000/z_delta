@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 390" width="1100" height="390">
+  <defs>
+    <style>
+      .axis { stroke: #4a4a4a; stroke-width: 1.2; }
+      .grid { stroke: #e6e6e6; stroke-width: 1; }
+      .t { font-family: 'Noto Sans', sans-serif; font-size: 14px; fill: #1f2d3d; }
+      .s { font-family: 'Noto Sans', sans-serif; font-size: 12px; fill: #4a4a4a; }
+      .b { font-family: 'Noto Sans', sans-serif; font-size: 18px; font-weight: 700; fill: #1f2d3d; }
+    </style>
+  </defs>
+  <rect width="1100" height="390" fill="#ffffff"/>
+  <text x="40" y="36" class="b">Actual zram byte baseline, 46,234 non-exact pages</text>
+  <text x="40" y="58" class="s">Zstd level 3; values include 16 B/page metadata except the raw LZ4/Zstd labels are compressed data + metadata model.</text>
+
+  <!-- plot area x=100..1020, y=80..320; scale 55 MB -> 240 px -->
+  <g class="grid">
+    <line x1="100" y1="320" x2="1020" y2="320"/>
+    <line x1="100" y1="277" x2="1020" y2="277"/>
+    <line x1="100" y1="233" x2="1020" y2="233"/>
+    <line x1="100" y1="190" x2="1020" y2="190"/>
+    <line x1="100" y1="146" x2="1020" y2="146"/>
+    <line x1="100" y1="103" x2="1020" y2="103"/>
+  </g>
+  <line x1="100" y1="80" x2="100" y2="320" class="axis"/>
+  <line x1="100" y1="320" x2="1020" y2="320" class="axis"/>
+  <text x="60" y="325" class="s">0</text>
+  <text x="52" y="238" class="s">20</text>
+  <text x="52" y="151" class="s">40</text>
+  <text x="46" y="86" class="s">55 MB</text>
+
+  <!-- bars: x positions 160, 380, 600, 820; width 150 -->
+  <rect x="160" y="103" width="150" height="217" fill="#b5d3ff" stroke="#3273dc" stroke-width="1.5"/>
+  <text x="182" y="94" class="b">48.5 MB</text>
+  <text x="173" y="344" class="t">zram LZ4</text>
+
+  <rect x="390" y="183" width="150" height="137" fill="#ffe08a" stroke="#d89b00" stroke-width="1.5"/>
+  <text x="407" y="174" class="b">31.36 MB</text>
+  <text x="400" y="344" class="t">zram Zstd</text>
+
+  <rect x="620" y="193" width="150" height="127" fill="#c6f6d5" stroke="#2f9e63" stroke-width="1.5"/>
+  <text x="635" y="184" class="b">28.16 MB</text>
+  <text x="632" y="344" class="t">store blobs</text>
+
+  <rect x="850" y="190" width="70" height="130" fill="#f1f1f1" stroke="#8a8a8a" stroke-width="1.5"/>
+  <rect x="850" y="183" width="70" height="7" fill="#4a4a4a" opacity="0.8"/>
+  <text x="848" y="174" class="b">29.03 MB</text>
+  <text x="852" y="344" class="t">store + template</text>
+
+  <line x1="790" y1="120" x2="790" y2="175" stroke="#d64545" stroke-width="2" stroke-dasharray="5,4"/>
+  <text x="800" y="145" class="b" fill="#d64545">net 9.57%</text>
+  <text x="800" y="163" class="s" fill="#d64545">vs zram Zstd + metadata</text>
+
+  <text x="100" y="372" class="s">Store includes 16 B/page metadata; template cost 0.87 MB is charged in the net figure. LZ4 and Zstd are actual zram1 mm_stat runs.</text>
+</svg>

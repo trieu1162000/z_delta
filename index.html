@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+    <meta charset="utf-8">
+    <meta name="description"
+        content="z_delta: zygote-template delta compression for Android compressed memory. A measured kernel-store prototype.">
+    <meta name="keywords" content="z_delta, zygote, COW, zram, Android, compressed memory, template delta, kernel">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>z_delta: Zygote-Template Delta Compression for Android Compressed Memory</title>
+
+    <link href="https://fonts.googleapis.com/css?family=Google+Sans|Noto+Sans|Castoro" rel="stylesheet">
+    <link rel="stylesheet" href="./static/css/bulma.min.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/jpswalsh/academicons@1/css/academicons.min.css">
+    <link rel="stylesheet" href="./static/css/index.css">
+</head>
+
+<body>
+
+    <section class="hero">
+        <div class="hero-body">
+            <div class="container is-max-widescreen">
+                <div class="columns is-centered">
+                    <div class="column has-text-centered">
+                        <h1 class="subtitle is-3 publication-title">
+                            <b>z_delta:</b> Zygote-Template Delta Compression for Android Compressed Memory
+                        </h1>
+                        <div class="is-size-5 publication-authors">
+                            <span class="author-block">
+                                <a href="https://github.com/trieu1162000" target="_blank">Nhat-Trieu Huynh-Pham</a><sup>1*</sup>
+                            </span>
+                        </div>
+                        <br>
+                        <div class="is-size-5 publication-authors">
+                            <span class="author-block"><sup>1</sup>LG Electronics Development Vietnam, Vietnam</span>
+                        </div>
+                        <br>
+                        <div class="is-size-5 thanks">
+                            <span class="author-block">Corresponding author:</span>
+                            <span class="author-block"><a href="mailto:trieu2.huynh@lge.com">trieu2.huynh@lge.com</a></span>
+                        </div>
+                        <div class="column has-text-centered">
+                            <div class="publication-links">
+                                <span class="link-block">
+                                    <a href="https://github.com/trieu1162000/z_delta" target="_blank"
+                                        class="external-link button is-normal is-rounded is-dark">
+                                        <span class="icon"><i class="fab fa-github"></i></span>
+                                        <span>Code</span>
+                                    </a>
+                                </span>
+                                <span class="link-block">
+                                    <a href="assets/paper-m.pdf" target="_blank"
+                                        class="external-link button is-normal is-rounded is-dark">
+                                        <span class="icon"><i class="fas fa-file-pdf"></i></span>
+                                        <span>Paper</span>
+                                    </a>
+                                </span>
+                                <span class="link-block">
+                                    <a href="docs/method.md" target="_blank"
+                                        class="external-link button is-normal is-rounded is-dark">
+                                        <span class="icon"><i class="fas fa-book"></i></span>
+                                        <span>Method</span>
+                                    </a>
+                                </span>
+                            </div>
+                        </div>
+                        <p class="is-size-7" style="margin-top:1rem">
+                            <span class="tag is-warning">prototype</span>
+                            <span class="tag is-light">small measured win</span>
+                            <span class="tag is-light">not a full zram replacement</span>
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section class="hero teaser">
+        <div class="container is-max-desktop">
+            <div class="content has-text-centered">
+                <img src="assets/figures/method.svg" alt="z_delta method overview" width="100%" />
+                <p class="is-size-6">
+                    A stable zygote page <b>T</b> and an app-private COW page <b>P</b> at the same virtual address.
+                    z_delta stores <code>Zstd(P XOR T)</code> when it is smaller than <code>Zstd(P)</code>;
+                    exact shared pages are not stored, and invalid templates fall back to zram.
+                </p>
+            </div>
+        </div>
+    </section>
+
+    <section class="section hero is-light">
+        <div class="container is-max-desktop">
+            <div class="columns is-centered has-text-centered">
+                <div class="column is-four-fifths">
+                    <h2 class="title is-3">Abstract</h2>
+                    <div class="content has-text-justified">
+                        <p>
+                            Android apps are forked from a preloaded <b>zygote</b> template.  A private
+                            copy-on-write page that differs from its template therefore often remains similar to it.
+                            zram compresses every private page independently and cannot exploit this
+                            template-relative redundancy.  We measure how much of that redundancy survives after
+                            zram, then prototype a small <b>same-VA template-delta store</b> in the Linux kernel.
+                        </p>
+                        <p>
+                            On eight AOSP apps with three repetitions, generic app-only similarity saves only
+                            <b>1.18&ndash;1.51%</b>.  A zygote-template delta saves <b>12.58% gross</b> and
+                            <b>9.57% net</b> versus zram Zstd on the same page population, including a separate
+                            template cost (<b>+10.6% effective compressed capacity</b>).  A kernel store
+                            prototype round-trips 6,000 pages with <b>zero</b> verification failures; the
+                            prototype's eligible-page saving is <b>57.47%</b> with restore p95
+                            <b>8.8 &micro;s</b> versus <b>12.2 &micro;s</b> for page Zstd.  Content-only template
+                            search is worse than same-VA and is rejected; full swap integration remains future
+                            work.
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section class="section">
+        <div class="container is-max-desktop">
+            <div class="columns is-centered has-text-centered">
+                <div class="column is-four-fifths">
+                    <h2 class="title is-3">Method Overview</h2>
+                    <div class="content has-text-justified">
+                        <p>
+                            <b>z_delta</b> is a per-page representation choice, not a new compression algorithm.
+                            A runtime-built table maps zygote virtual addresses to stable template pages; no
+                            template copy is required.  For each candidate page, the kernel chooses between the
+                            normal page and its same-VA delta.
+                        </p>
+                    </div>
+
+                    <div class="content has-text-justified">
+                        <ul>
+                            <li><strong>Live template table.</strong> Build from <code>zygote64</code> pages at
+                                runtime, keyed by VA.  The measured working set is 1,201 pages (~4.9&nbsp;MB raw,
+                                ~1.05&nbsp;MB Zstd).  Template addresses are not stable across boots, so they are
+                                not persisted.</li>
+                            <li><strong>Same-VA eligibility.</strong> Exact page <code>P == T</code> is already
+                                COW-shared and is excluded.  Only differing same-VA pages are candidates; no global
+                                content search is used.</li>
+                            <li><strong>Delta choice.</strong> Store <code>Zstd(P XOR T)</code> only when it is
+                                smaller than <code>Zstd(P)</code>; otherwise fall back to the normal page.  Restore is
+                                one decompression plus one XOR, with hash verification.</li>
+                            <li><strong>Residency/version fallback.</strong> A missing, evicted, or stale template
+                                invalidates the delta path for that page; the normal compressed page remains valid.</li>
+                        </ul>
+                    </div>
+
+                    <div class="content has-text-centered">
+                        <p class="is-size-7">
+                            <b>Prototype status:</b> userspace in/out store and a kernel template-table/store
+                            prototype.  The COW-provenance classifier and swap/zram hook are <b>not</b>
+                            implemented.
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section class="section hero is-light">
+        <div class="container is-max-desktop">
+            <div class="columns is-centered has-text-centered">
+                <div class="column is-four-fifths">
+                    <h2 class="title is-3">Experimental Results</h2>
+                    <div class="content has-text-justified">
+                        <p>
+                            Measured on Android 17 Cuttlefish (kernel 6.18.33), eight apps &times; three reps.
+                            The actual zram baseline writes the same <b>46,234</b> non-exact pages to
+                            <code>zram1</code> and reads <code>mm_stat</code>.  Numbers are a compressed-store
+                            footprint result, not total device RAM.
+                        </p>
+                    </div>
+
+                    <img src="assets/figures/results.svg" alt="zram baseline and z_delta store bytes" width="100%">
+                    <p class="is-size-7 has-text-centered">
+                        Actual zram1 LZ4/Zstd byte baseline versus the userspace store plus template cost.
+                        Store includes 16&nbsp;B/page metadata; template cost is charged in the 9.57% net figure.
+                    </p>
+
+                    <div class="table-container">
+                        <table class="table is-bordered is-striped is-fullwidth">
+                            <thead>
+                                <tr><th>Metric</th><th>Result</th></tr>
+                            </thead>
+                            <tbody>
+                                <tr><td>Generic app-only similarity</td><td>1.18&ndash;1.51%</td></tr>
+                                <tr><td>Template delta, gross</td><td>12.58%</td></tr>
+                                <tr><td>Template delta, net vs zram Zstd</td><td><b>9.57%</b></td></tr>
+                                <tr><td>Effective compressed capacity</td><td>+10.6% pages</td></tr>
+                                <tr><td>Template table</td><td>1,201 pages, ~1.05 MB Zstd</td></tr>
+                                <tr><td>Prototype eligible-page saving</td><td>57.47%, <code>bad=0</code></td></tr>
+                                <tr><td>Prototype restore p95 (delta / page)</td><td>8.8 / 12.2 &micro;s</td></tr>
+                                <tr><td>Kernel store prototype</td><td>6,000 pages, 2.199 MB, <code>bad=0</code></td></tr>
+                                <tr><td>Content-only search (top-1/top-4)</td><td>4.44% / 6.85% (worse than same-VA)</td></tr>
+                                <tr><td>mmd system arm (Settings)</td><td>8.61 MB zram after, 15k writes, 57.3 &micro;s hot p95</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div class="content has-text-justified">
+                        <p>
+                            <b>Scope.</b> This is a store-level prototype, not a measured zram replacement.
+                            Physical-RAM savings at fixed capacity require the swap-path integration and a
+                            <code>mem_used_total</code> A/B; those are not claimed here.
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section class="section">
+        <div class="container is-max-desktop content">
+            <h2 class="title">Limitations</h2>
+            <div class="content has-text-justified">
+                <ul>
+                    <li>The module is not on the swap path; the kernel store is not a zram replacement.</li>
+                    <li>Template delta is prior art (AgentZip); the paper is a system measurement/prototype.</li>
+                    <li>Net is 9.57%, below a 10% threshold; 12.58% requires resident/referenceable templates.</li>
+                    <li>Template residency under 128 MiB pressure is not yet measured.</li>
+                    <li>Sparrow/AgentZip are not directly runnable on this Android/zram stack; no direct A/B.</li>
+                </ul>
+            </div>
+        </div>
+    </section>
+
+    <section class="section" id="BibTeX">
+        <div class="container is-max-desktop content">
+            <h2 class="title">BibTeX</h2>
+            <pre><code>@misc{huynhpham2026zdelta,
+  title  = {z\_delta: Zygote-Template Delta Compression for Android Compressed Memory},
+  author = {Huynh-Pham, Nhat-Trieu},
+  year   = {2026},
+  note   = {Prototype and measurement; full swap integration is future work}
+}</code></pre>
+        </div>
+    </section>
+
+    <footer class="footer">
+        <div class="container">
+            <div class="columns is-centered">
+                <div class="column is-8">
+                    <div class="content">
+                        <p>
+                            This website is licensed under a <a rel="license" target="_blank"
+                                href="http://creativecommons.org/licenses/by-sa/4.0/">Creative Commons
+                                Attribution-ShareAlike 4.0 International License</a>.
+                        </p>
+                        <p>
+                            Layout follows the <a target="_blank"
+                                href="https://trieu1162000.github.io/scx_fcp/">scx_fcp</a> project page.
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </footer>
+
+</body>
+
+</html>
