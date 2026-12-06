@@ -1,8 +1,8 @@
 // zdelta_store.c — userspace prototype of the zygote-template delta store.
 //
-// Not a kernel module.  It implements the full in/out path on captured page
-// dumps so the byte win, classifier hit rate, compression/restore cost, and
-// correctness can be checked before any kernel work.
+// Userspace store implementing the full in/out path on captured page dumps
+// so byte savings, hit rate, compression/restore cost, and correctness can be
+// verified before kernel integration.
 //
 // Policy:
 //   - exact same-VA zygote page: already COW-shared, not stored;

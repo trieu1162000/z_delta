@@ -1,19 +1,18 @@
 # Limitations
 
-- **Store, not swap.** The kernel prototype has no VMA/COW classifier and no
-  swap/zram hook.  It demonstrates the in-kernel compression/store path only.
-- **Proxy metric.** The 9.57% is a compressed-store footprint result under a
-  common 16 B/page metadata model.  The store allocator overhead and the
-  system `mem_used_total` A/B are not measured.
-- **Template residency.** The 12.58% gross assumes resident/referenceable
-  templates.  Under 128 MiB pressure, template residency is unmeasured; if
-  templates must be copied, the net falls to 9.57%.
-- **No fixed-capacity pressure.** The zram baseline uses a 256 MiB device to
-  hold the page population; it is not a 128 MiB OOM/kill experiment.
-- **Boot-local addresses.** Zygote VA addresses are not stable across boots;
-  the table must be built at runtime.  The dataset is from one capture boot.
-- **Prior art.** Template-relative delta (AgentZip) and similar-page dedup
-  (Sparrow) overlap; this is a system measurement/prototype, not a new
-  compression mechanism.
-- **No hardware module.** SA8155/vendor kernels are a future userspace
-  characterization; the 6.18 module does not run there as-is.
+**Swap-path boundary.** The kernel module implements the template table,
+delta/page Zstd selection, and hash-keyed byte store over 6,000 test pages
+(`bad = 0`). It lacks a VMA/COW-provenance classifier and swap/zram hook, so
+physical RAM savings at fixed 128 MiB capacity (`mem_used_total` A/B) are
+unmeasured.
+
+**Accounting and residency envelope.** The 9.57% net figure (+10.6% effective
+capacity) reflects a 16 B/page metadata model and separate Zstd template cost
+while omitting store allocator fragmentation. The 12.58% gross figure assumes
+live referenceable templates; template residency under 128 MiB memory pressure
+is unmeasured.
+
+**Platform and workload scope.** Zygote virtual addresses are boot-local, so
+the template table must be built at runtime. Measurements come from one capture
+boot of eight AOSP apps on x86_64 Cuttlefish (Linux 6.18.33); physical ARM64/UFS
+execution and direct A/B comparisons against AgentZip and Sparrow remain open.

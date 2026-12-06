@@ -1,7 +1,7 @@
 // Kernel store prototype: template table + compressed page/delta store.
 //
-// This is still not a swap hook.  It proves the in-kernel store path:
-//   add template -> put(page, template) -> get(key) -> verify
+// In-kernel template-table and store path (swap-path hook is separate work).
+// Exercises: add template -> put(page, template) -> get(key) -> verify
 // with Zstd page/delta choice, hash table, and byte accounting.
 #include <linux/fs.h>
 #include <linux/hash.h>

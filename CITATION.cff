@@ -1,19 +1,18 @@
 cff-version: 1.2.0
-message: "If you use this prototype, please cite the project and the paper draft."
+message: "If you use this prototype or dataset, cite this project."
 title: "z_delta: Zygote-Template Delta Compression for Android Compressed Memory"
+type: software
 abstract: >-
-  A prototype and measurement of same-virtual-address zygote-template delta
-  compression for Android app pages after zram.  The current result is a
-  compressed-store footprint proxy, not a full zram replacement.
+  Prototype and empirical characterization of same-virtual-address
+  zygote-template delta compression for Android app-private COW pages after
+  zram. Reported measurements evaluate compressed-store footprint on captured
+  page populations; swap-path integration remains future work.
 authors:
-  - family-names: "Huynh-Pham"
-    given-names: "Nhat-Trieu"
-    affiliation: "LG Electronics Development Vietnam"
-    email: "trieu2.huynh@lge.com"
+  - name: "z_delta contributors"
+year: 2026
 version: "0.1.0"
 date-released: "2026-12-06"
 repository-code: "https://github.com/trieu1162000/z_delta"
-url: "https://trieu1162000.github.io/z_delta/"
 keywords:
   - Android
   - zram

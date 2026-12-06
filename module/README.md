@@ -1,11 +1,10 @@
 # module/
 
-Public prototype code for z_delta.
+Prototype code and measurement tools for `z_delta`.
 
-- `src/zdelta_store/` — kernel template table + compressed page/delta store.
-  A store prototype, not a swap hook.
-- `prototype/` — userspace in/out store and content-search benchmark.
-- `tools/` — page sampler, analyzers, build/run helpers.
+- `src/zdelta_store/`: kernel template table and compressed page/delta store.
+- `prototype/`: userspace in/out store and content-search benchmark.
+- `tools/`: page sampler, analyzers, build and run helpers.
 
-The COW-provenance classifier and swap/zram integration are future work.
-See the repository `README.md`, `ARTIFACT.md`, and `docs/method.md`.
+COW-provenance classification and swap/zram hooks remain future work. See
+`../README.md`, `../ARTIFACT.md`, and `../docs/method.md`.

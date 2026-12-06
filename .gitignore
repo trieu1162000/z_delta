@@ -11,3 +11,6 @@ page-*.png
 *.log
 *.out
 .figbuild/
+figures/build/
+__pycache__/
+*.py[cod]

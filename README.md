@@ -1,70 +1,112 @@
-# z_delta
+# z_delta: Zygote-Template Delta Compression for Android Compressed Memory
 
-**Zygote-template delta compression for Android compressed memory — prototype.**
+[![status: research prototype](https://img.shields.io/badge/status-research%20prototype-orange)](#scope-and-limitations)
+[![kernel: Linux 6.18](https://img.shields.io/badge/kernel-Linux%206.18-informational)](docs/method.md)
+[![license: GPL-2.0-only](https://img.shields.io/badge/license-GPL--2.0--only-blue)](LICENSE)
 
-[Project page](https://trieu1162000.github.io/z_delta/) ·
-[Method](docs/method.md) ·
-[Artifact](ARTIFACT.md) ·
-[Results](results/) ·
-[Paper PDF](https://trieu1162000.github.io/z_delta/assets/paper-m.pdf)
+## Overview
 
-## What it is
+Android application processes fork from a preloaded `zygote64` image. When an
+app-private copy-on-write (COW) page `P` diverges from its zygote template `T`
+at the same virtual address, `zram` compresses `P` independently and forfeits
+template-relative similarity. **z_delta** stores `Zstd(P XOR T)` whenever that
+delta plus metadata is smaller than `Zstd(P)`, excluding exact shared pages
+(`P == T`) and falling back to normal `Zstd(P)` compression when a template is
+missing, evicted, or larger as a delta.
 
-Android app pages are forked from a zygote template.  If a private COW page
-still resembles its template at the same virtual address, z_delta stores
-`Zstd(P XOR T)` instead of `Zstd(P)`; exact shared pages are not stored, and
-invalid/evicted templates fall back to the normal compressed page.
+![z_delta system architecture](docs/figures/mechanism.svg)
 
-## Result (conservative)
+## Summary of results
 
-On eight AOSP apps × three repetitions, against the same page population:
+Evaluated on eight AOSP applications across three repetitions (Android 17
+Cuttlefish, Linux 6.18.33, x86_64) against the same 46,234 non-exact page
+population written to `zram1`:
 
 | Metric | Value |
 |---|---:|
 | Generic app-only similarity | 1.18–1.51% |
 | Template delta, gross | 12.58% |
-| **Net vs zram Zstd (template cost charged)** | **9.57%** |
+| **Net vs. zram Zstd (template cost charged)** | **9.57%** |
 | Effective compressed capacity | +10.6% |
 | Kernel store correctness | 0 failures / 6,000 pages |
 
-This is a **compressed-store footprint proxy**, not a total-device-RAM result.
-The module is not on the swap path; the COW classifier and swap hook are future
-work.  Do not read the table as "9.57% less physical RAM".
+All values measure compressed-store footprint under a uniform 16 B/page
+metadata accounting model with Zstd template cost charged separately in the
+9.57% net figure. Curated CSVs are in [`results/`](results/).
+
+![Store footprint, savings vs. Zstd, kernel store split, and lookup ablation](docs/figures/result.svg)
 
 ## Repository layout
 
 ```text
-README.md
-ARTIFACT.md
-CITATION.cff
-LICENSE
-docs/                 # public method, evaluation, claims, limitations
-results/              # curated CSVs behind the paper tables
-module/
-  README.md
-  src/zdelta_store/   # kernel template-table/store prototype
-  prototype/          # userspace in/out store + content-search gate
-  tools/              # samplers, analyzers, build/run helpers
-scripts/              # quickstart and result checks
+module/       kernel template-table/store, userspace store, samplers, tools
+results/      curated CSVs (zram_baseline, store_gate, kernel_store, ablations)
+figures/      reproducible LaTeX/TikZ/PGFPlots sources and render script
+docs/         method, evaluation, claims, limitations, rendered SVGs
+scripts/      quickstart and CSV consistency checks
+ARTIFACT.md   reproduction steps and dependencies
 ```
 
-`main` contains code and development docs.  The static academic project page
-lives on the separate `gh-pages` branch; paper source and internal notes are
-not published.
-
-## Quickstart
+## Quick start
 
 Requirements: Linux, Python 3, Zstd development headers, and a C compiler.
+Regenerating the vector figures additionally requires `pdflatex` and
+`pdftocairo`.
 
 ```sh
 bash scripts/check_quickstart.sh
+python3 scripts/check_results.py
+make figures
 ```
 
-This builds the userspace store, generates synthetic page dumps, runs the full
-in/out policy, and checks `bad=0` and a positive saving in under a minute.
-See `ARTIFACT.md` for the full reproduction.
+`check_quickstart.sh` builds `build/zdelta_store`, generates synthetic base and
+application page dumps, executes the in/out policy, and verifies `bad=0` with a
+positive delta saving. See [`ARTIFACT.md`](ARTIFACT.md) for Android page capture
+and kernel module build instructions.
+
+## Documentation
+
+- [`docs/method.md`](docs/method.md): template pool, eligibility, encode/decode paths.
+- [`docs/evaluation.md`](docs/evaluation.md): experimental setup, CSV mapping, baseline results.
+- [`docs/claims.md`](docs/claims.md): supported findings and explicit non-claims.
+- [`docs/limitations.md`](docs/limitations.md): swap-path boundary, residency, and workload scope.
+
+## Scope and limitations
+
+**Swap-path boundary.** The kernel module implements the template table,
+delta/page Zstd selection, and hash-keyed byte store with byte-exact restore
+verification over 6,000 pages (`bad = 0`). COW-provenance classification and a
+swap/zram hook are future work; end-to-end physical RAM savings under fixed
+128 MiB capacity require swap-path integration and a `mem_used_total` A/B.
+
+**Accounting and residency envelope.** Gross savings (12.58%) assume live
+referenceable `zygote64` templates (1,201 pages, ~1.05 MB Zstd). Charging
+template storage separately yields 9.57% net savings (+10.6% effective
+capacity) under a 16 B/page metadata model that excludes store allocator
+fragmentation. Template residency under 128 MiB memory pressure remains
+unmeasured.
+
+**Platform and workload scope.** Data come from one capture boot of eight AOSP
+applications on Android 17 Cuttlefish (Linux 6.18.33, x86_64); virtual
+addresses are boot-local and require runtime table construction. Hardware ARM64
+validation on vendor kernels and direct runnable A/B comparisons against
+AgentZip and Sparrow remain open.
 
 ## Citation
 
-See `CITATION.cff`.  Paper: *z_delta: Zygote-Template Delta Compression for
-Android Compressed Memory* (workshop draft).
+If you use this prototype or dataset, cite [`CITATION.cff`](CITATION.cff) or
+use:
+
+```bibtex
+@software{z_delta2026,
+  title  = {z\_delta: Zygote-Template Delta Compression for Android Compressed Memory},
+  author = {{z\_delta contributors}},
+  year   = {2026},
+  url    = {https://github.com/trieu1162000/z_delta}
+}
+```
+
+## License
+
+Source code in `module/` is GPL-2.0-only; documentation and figures are
+CC BY 4.0. See [`LICENSE`](LICENSE).

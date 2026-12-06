@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Analyze page_snapshot binary dumps for Paper M headroom.
+"""Analyze page_snapshot binary dumps for compression headroom.
 
 Estimates a Sparrow-style global similar-page delta store:
 
@@ -8,7 +8,7 @@ Estimates a Sparrow-style global similar-page delta store:
                 content-defined 64B chunks; store LZ4(page XOR base) if
                 smaller, else LZ4(page).  An exact duplicate costs 8B.
 
-The estimate is deliberately generous to the delta store: metadata is only
+The estimate is optimistic for the delta store: metadata is only
 16B/page, candidate search is free, and the best of several bases is used.
 If it cannot beat zram by >=10%, the direction has no measured headroom.
 """

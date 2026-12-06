@@ -3,7 +3,7 @@
 
 Reads build/pair_*.txt and build/tmpl_*.json, computes the union of zygote
 template pages used by the apps, and charges the template pool at raw,
-LZ4, and zstd cost.  This is a model, not a kernel measurement.
+LZ4, and zstd cost (analytical accounting model over captured dumps).
 """
 import glob
 import json

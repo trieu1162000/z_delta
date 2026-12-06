@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the Paper M page_snapshot profiler for Android x86_64.
+# Build the page_snapshot profiler for Android x86_64.
 set -eu
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 NDK=${NDK:-$HOME/opt/android-ndk-r27c}

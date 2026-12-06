@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate the curated result CSVs and the headline numbers."""
+"""Validate the curated result CSVs and summary invariants."""
 from __future__ import annotations
 
 import csv
@@ -35,7 +35,7 @@ def main() -> int:
         assert int(row["bad"]) == 0
         assert float(row["gross_pct"]) > 0
         assert float(row["net_pct"]) > 0
-    print("headline checks: PASS")
+    print("summary checks: PASS")
     return 0
 
 

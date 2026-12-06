@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Actual zram byte baseline for the Paper M page population.
+# Actual zram byte baseline for the captured page population.
 # Writes the same non-exact pages used by the userspace store to zram1 and
 # records mm_stat for LZ4 and Zstd.  No swap, no writeback, no Paper B policy.
 set -eu

@@ -1,4 +1,4 @@
-// page_snapshot.c — userspace headroom profiler for Paper M.
+// page_snapshot.c — userspace compression headroom profiler.
 //
 // Samples resident anonymous pages of a PID, then estimates:
 //   zram-like:  sum LZ4(page)
@@ -6,8 +6,7 @@
 //   delta:      min(LZ4(page), LZ4(page XOR base)) with a zero/previous-VMA base
 //   best:       min(zram, dedup, delta)
 //
-// This is a measurement tool, not a kernel module.  It uses Android's
-// liblz4.so via dlopen so the compression matches zram's lz4 backend.
+// Userspace measurement tool. It loads Android's liblz4.so via dlopen so
 //
 // Build: see module/tools/build_page_snapshot.sh
 // Run (root): page_snapshot --pid=P [--max-pages=N] [--out=FILE]
