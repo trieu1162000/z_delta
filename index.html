@@ -79,11 +79,11 @@
     <section class="hero teaser">
         <div class="container is-max-desktop">
             <div class="content has-text-centered">
-                <img src="assets/figures/method.svg" alt="z_delta method overview" width="100%" />
+                <img src="assets/figures/problem.svg" alt="Zygote template and app COW page" width="100%" />
                 <p class="is-size-6">
                     A stable zygote page <b>T</b> and an app-private COW page <b>P</b> at the same virtual address.
-                    z_delta stores <code>Zstd(P XOR T)</code> when it is smaller than <code>Zstd(P)</code>;
-                    exact shared pages are not stored, and invalid templates fall back to zram.
+                    zram compresses <b>P</b> alone; z_delta also tests the template-relative page
+                    <code>P XOR T</code>. Exact shared pages are not stored, and invalid templates fall back to zram.
                 </p>
             </div>
         </div>
@@ -158,6 +158,12 @@
                         </p>
                     </div>
 
+                    <img src="assets/figures/mechanism.svg" alt="z_delta template table, delta choice, and store/restore" width="100%">
+                    <p class="is-size-7 has-text-centered">
+                        <b>z_delta</b> architecture: a live same-VA template table, per-page delta/page choice,
+                        and a hash-keyed store with fallback.
+                    </p>
+
                     <div class="content has-text-justified">
                         <ul>
                             <li><strong>Live template table.</strong> Build from <code>zygote64</code> pages at
@@ -219,10 +225,13 @@
                         </p>
                     </div>
 
-                    <img src="assets/figures/results.svg" alt="zram baseline and z_delta store bytes" width="100%">
+                    <img src="assets/figures/result.svg" alt="zram baseline, net saving, kernel store, and content-search ablation" width="100%">
                     <p class="is-size-7 has-text-centered">
-                        Actual zram1 LZ4/Zstd byte baseline versus the userspace store plus template cost.
-                        Store includes 16&nbsp;B/page metadata; template cost is charged in the 9.57% net figure.
+                        (a) Actual zram1 LZ4/Zstd bytes versus the store and template cost.
+                        (b) Gross/net saving and effective capacity.
+                        (c) Kernel store page counts with zero verification failures.
+                        (d) Content-only search is worse than same-VA.  The store includes
+                        16&nbsp;B/page metadata; template cost is charged in the 9.57% net figure.
                     </p>
 
                     <div class="table-container">
