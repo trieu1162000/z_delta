@@ -374,5 +374,5 @@ static void __exit zd_exit(void)
 module_init(zd_init);
 module_exit(zd_exit);
 MODULE_LICENSE("GPL");
-MODULE_AUTHOR("Paper M");
+MODULE_AUTHOR("z_delta");
 MODULE_DESCRIPTION("Kernel template table and compressed page/delta store");
