@@ -1,29 +1,31 @@
 # Method
 
-For an app-private COW page `P` that differs from its zygote template `T` at
-the same virtual address, `z_delta` stores `Zstd(P XOR T)` when smaller than
-`Zstd(P)`, and otherwise stores `Zstd(P)`. The design pairs a per-page delta
-selection rule with a live same-VA template table.
+**One sentence:** for an app-private COW page that differs from its zygote
+template at the same virtual address, store `Zstd(P XOR T)` instead of
+`Zstd(P)`; otherwise fall back to the normal compressed page.
+
+This is not a new compression algorithm.  It is a per-page representation
+choice plus a small live-template table.
 
 ## Template pool
 
-- Build the table at runtime from live `zygote64` pages keyed by virtual
-  address (addresses are boot-local).
-- Reference shared zygote pages directly without copying template bytes.
-- Fall back to normal `Zstd(P)` compression whenever a template is missing,
-  evicted, or stale.
+- Build a table from stable `zygote64` pages, keyed by virtual address.
+- Do not copy templates: reference the live shared zygote page.
+- A missing, evicted, or stale template invalidates the delta path for that
+  page; the normal compressed page remains valid.
+- Build the table at runtime; template addresses are not stable across boots.
 
 ## Eligibility
 
 ```text
-P == T        -> exact COW-shared page; excluded from store
+P == T        -> exact COW-shared page; do not store it
 P != T        -> candidate for template delta
 no T / bad T  -> store Zstd(P) (normal page fallback)
 ```
 
-Only same-VA templates are queried. Content-only template search degraded
-savings (4.44% top-1 and 6.85% top-4 vs. 8.59% same-VA) at higher CPU cost and
-was rejected.
+Only same-VA pages are candidates.  Content-only template search is not used;
+it was measured and rejected because it was worse than same-VA and cost more
+CPU.
 
 ## Encode and decode
 
@@ -38,14 +40,24 @@ else:
     store (PAGE, S_page)
 ```
 
-Restore runs one Zstd decompression followed by one XOR for delta entries and
-a hash verification. Exact shared pages (`P == T`) are excluded from both
-numerator and denominator.
+Restore is one decompression plus one XOR for deltas, followed by a hash
+check.  Exact pages are excluded from both numerator and denominator because
+they are already shared, not duplicated.
+
+## Prototype status
+
+The userspace in/out store and a controlled 128 MiB swap-path comparison
+exist.  The comparison uses a 16 MiB synthetic template; at 16 children the
+store is 77.40% smaller than zram Zstd, and the 8 MiB raw template pin makes
+the charged footprint equal to the baseline.
+The eight-application result remains a userspace compressed-store
+measurement; interactive applications, a capacity sweep, and ARM64 hardware
+are not included.
 
 ## Relation to prior work
 
-Template-relative delta encoding (AgentZip) and similar-page deduplication
-(Sparrow) are established techniques, and `zram` performs per-page Zstd
-compression. `z_delta` contributes a live same-VA template-table design, an
-in-kernel store prototype, and empirical measurements showing that generic and
-content-only deduplication yield small gains after `zram`.
+Template-relative delta and similar-page deduplication are prior art
+(AgentZip, Sparrow); zram already performs per-page Zstd compression.  This
+work contributes a live same-VA template-table design, a kernel store
+prototype, and the measurement that generic/content-only dedup is
+insufficient after zram.
