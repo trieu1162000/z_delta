@@ -4,7 +4,7 @@
 # records mm_stat for LZ4 and Zstd.  No swap, no writeback, no Paper B policy.
 set -eu
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
-ADB=${ADB:-/home/ngerr/bin/adb}
+ADB=${ADB:-adb}
 SERIAL=${SERIAL:-0.0.0.0:6520}
 ADB="$ADB -s $SERIAL"
 RAW=$ROOT/build/gate/zram_population_r1.bin

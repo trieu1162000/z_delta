@@ -6,7 +6,8 @@ abstract: >-
   Prototype and empirical characterization of same-virtual-address
   zygote-template delta compression for Android app-private COW pages after
   zram. Reported measurements evaluate compressed-store footprint on captured
-  page populations; swap-path integration remains future work.
+  page populations; the public snapshot also includes a controlled 128 MiB
+  swap-path comparison, while the kernel patch is not included.
 authors:
   - name: "z_delta contributors"
 year: 2026

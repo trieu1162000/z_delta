@@ -32,6 +32,7 @@ python3 scripts/check_results.py
 | Net store accounting, 3 reps | `store_gate.csv` |
 | Kernel store correctness and cost | `kernel_store.csv` |
 | Content-search ablation | `content_search.csv` |
+| Controlled swap-path comparison, 40 cells | `kernel_comparison.csv` |
 | `mmd` system baseline (separate) | `mmd_system.csv` |
 
 ## 3. Full reproduction (Android)
@@ -50,14 +51,33 @@ the same eight-application workload described in [`docs/evaluation.md`](docs/eva
 
 5. Compare the generated measurements against `results/`.
 
+### Controlled swap-path comparison
+
+The 128 MiB comparison uses a synthetic 16 MiB template on Android 17
+Cuttlefish.  On a rooted guest with the z_delta kernel and
+`/sys/kernel/mm/zdelta/register_zygote` present:
+
+```sh
+ADB=adb SERIAL=127.0.0.1:6520 bash module/workloads/run_swap_comparison.sh
+```
+
+The script builds `module/workloads/zdtest.c`, runs 4–16 children for
+`zram-zstd` and `z_delta`, five interleaved repetitions, and writes
+`results/kernel_comparison_repro.csv`.  The curated run is
+`results/kernel_comparison.csv`; the protocol, accounting, and limits are in
+[`docs/kernel.md`](docs/kernel.md).
+
 ## 4. Reproducibility checks
 
 - `scripts/check_quickstart.sh`: userspace round-trip correctness and positive delta.
 - `scripts/check_results.py`: CSV schema and summary invariants.
 - `make figures`: recompiles `figures/*.tex` into `docs/figures/*.svg`.
 
-## 5. Unimplemented components
+## 5. Scope and boundaries
 
-- Swap/zram integration and in-kernel COW-provenance classification.
-- Template residency measurement under 128 MiB pressure and a fixed-capacity A/B.
-- Real UFS/ARM64 hardware execution and direct Sparrow/AgentZip A/B runs.
+- The in-tree swap-path patch is not included in this snapshot; the controlled
+  comparison workload and raw counters are.
+- Template residency under 128 MiB pressure: the controlled comparison pins raw
+  templates; the eight-application probe runs at idle.
+- Real UFS/ARM64 hardware execution and direct Sparrow/AgentZip comparisons are
+  not included.

@@ -13,7 +13,7 @@ page population. Raw curated CSVs are in [`../results/`](../results/).
 - `zram` baseline: the same 46,234 non-exact pages written to `zram1` without
   swap writeback (`mm_stat` recorded in `results/zram_baseline.csv`).
 - Zstd level 3 with 16 B/page metadata in the accounting; template cost is
-  charged separately in the 9.57% net figure.
+  charged separately in the 9.28% dump and 9.64% store figures.
 
 ## Summary
 
@@ -21,7 +21,7 @@ page population. Raw curated CSVs are in [`../results/`](../results/).
 |---|---:|
 | Generic app-only similarity | 1.18–1.51% |
 | Template delta, gross | 12.58% |
-| **Net vs. zram Zstd** | **9.57%** |
+| **Net vs. zram Zstd** | **9.28% dump, 9.64% store** |
 | Effective compressed capacity | +10.6% |
 | Kernel store verification failures | 0 / 6,000 pages |
 
@@ -35,6 +35,7 @@ page population. Raw curated CSVs are in [`../results/`](../results/).
 | Net store accounting (3 reps) | `store_gate.csv` |
 | Kernel store | `kernel_store.csv` |
 | Content-search ablation | `content_search.csv` |
+| Controlled swap-path comparison | `kernel_comparison.csv` |
 | `mmd` system baseline (separate) | `mmd_system.csv` |
 
 The `mmd` measurements capture flash writeback and hot/cold p95 latency as an
@@ -43,7 +44,9 @@ comparison.
 
 ## Unmeasured dimensions
 
-- Swap-path integration and a fixed-capacity 128 MiB system A/B.
-- Template residency under 128 MiB memory pressure.
-- Full-device physical RAM, ARM64/UFS hardware, and end-to-end app jank.
-- Direct Sparrow or AgentZip A/B execution on Android `zram`.
+- Interactive applications, a 96/128/192 MiB capacity sweep, and full-device
+  physical RAM.
+- Template residency under sustained memory pressure beyond the controlled
+  comparison.
+- ARM64/UFS hardware and end-to-end app jank.
+- Direct Sparrow or AgentZip execution on Android `zram`.

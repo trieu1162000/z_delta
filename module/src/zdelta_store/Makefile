@@ -1,6 +1,6 @@
 obj-m += zdelta_store.o
 
-KDIR ?= /home/ngerr/workspace/zram-reuse/build/kernel-build
+KDIR ?= /lib/modules/$(shell uname -r)/build
 
 all:
 	$(MAKE) -C $(KDIR) M=$(PWD) modules

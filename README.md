@@ -26,13 +26,38 @@ population written to `zram1`:
 |---|---:|
 | Generic app-only similarity | 1.18–1.51% |
 | Template delta, gross | 12.58% |
-| **Net vs. zram Zstd (template cost charged)** | **9.57%** |
+| **Net vs. zram Zstd (template cost charged)** | **9.28% dump / 9.64% store** |
 | Effective compressed capacity | +10.6% |
 | Kernel store correctness | 0 failures / 6,000 pages |
 
 All values measure compressed-store footprint under a uniform 16 B/page
 metadata accounting model with Zstd template cost charged separately in the
-9.57% net figure. Curated CSVs are in [`results/`](results/).
+9.28% dump and 9.64% store figures. Curated CSVs are in [`results/`](results/).
+
+### Controlled kernel swap-path comparison
+
+A separate 128 MiB comparison exercises the in-tree swap path on Android 17
+Cuttlefish.  The workload maps a 16 MiB template, forks 4–16 children,
+dirties half of the template in each child, and holds the private pages in
+zram0 with `MADV_PAGEOUT`; five interleaved repetitions sample `mm_stat` and
+`zdelta_stat` while the pages are stored.
+
+| Children | zram Zstd (MiB) | z_delta store (MiB) | Store saving | Pinned (MiB) | Charged overhead |
+|---:|---:|---:|---:|---:|---:|
+| 4 | 2.84 | 0.84 | 70.6% | 8.00 | 211.1% |
+| 8 | 5.34 | 1.34 | 75.0% | 8.00 | 75.0% |
+| 12 | 7.84 | 1.84 | 76.6% | 8.00 | 25.5% |
+| 16 | 10.34 | 2.34 | 77.4% | 8.00 | 0.0% |
+
+At 16 children the 8 MiB raw template pin cancels the store saving; the
+charged footprint is 10.34 MiB, equal to the zram baseline.  The 77.4%
+figure is meta-inclusive (payload-only 79.9%).  The workload is synthetic
+(one byte changed per page), so 86.4% gross is a best-case bound, not the
+57.28% same-VA result on the eight-application population.  The public
+snapshot includes the workload and raw counters; the kernel patch is not
+included.  Full protocol and accounting:
+[`docs/kernel.md`](docs/kernel.md),
+[`results/kernel_comparison.csv`](results/kernel_comparison.csv).
 
 ![Store footprint, savings vs. Zstd, kernel store split, and lookup ablation](docs/figures/result.svg)
 
@@ -75,21 +100,22 @@ and kernel module build instructions.
 
 **Swap-path boundary.** The kernel module implements the template table,
 delta/page Zstd selection, and hash-keyed byte store with byte-exact restore
-verification over 6,000 pages (`bad = 0`). COW-provenance classification and a
-swap/zram hook are future work; end-to-end physical RAM savings under fixed
-128 MiB capacity require swap-path integration and a `mem_used_total` A/B.
+verification over 6,000 pages (`bad = 0`).  The in-tree swap-path patch adds
+COW-provenance classification and zram integration; the controlled 128 MiB
+comparison is in [`docs/kernel.md`](docs/kernel.md).  The public snapshot does
+not include the patch.
 
 **Accounting and residency envelope.** Gross savings (12.58%) assume live
 referenceable `zygote64` templates (1,201 pages, ~1.05 MB Zstd). Charging
-template storage separately yields 9.57% net savings (+10.6% effective
+template storage separately yields 9.28% dump and 9.64% store savings (+10.6% effective
 capacity) under a 16 B/page metadata model that excludes store allocator
-fragmentation. Template residency under 128 MiB memory pressure remains
-unmeasured.
+fragmentation.  The controlled comparison pins raw templates; the
+eight-application residency probe runs at idle.
 
 **Platform and workload scope.** Data come from one capture boot of eight AOSP
 applications on Android 17 Cuttlefish (Linux 6.18.33, x86_64); virtual
 addresses are boot-local and require runtime table construction. Hardware ARM64
-validation on vendor kernels and direct runnable A/B comparisons against
+validation on vendor kernels and direct runnable comparisons against
 AgentZip and Sparrow remain open.
 
 ## Citation
