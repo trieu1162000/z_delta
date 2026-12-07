@@ -59,6 +59,27 @@ included.  Full protocol and accounting:
 [`docs/kernel.md`](docs/kernel.md),
 [`results/kernel_comparison.csv`](results/kernel_comparison.csv).
 
+### Portable loadable module
+
+`module/lkm/` implements the same representation as a zero-patch companion
+swap device.  It tracks fork lineage with scheduler tracepoints, captures
+the swap-out virtual address with a kprobe, and keeps compressed template
+snapshots in zsmalloc.  On the same 128 MiB workload, five clean repetitions
+per worker count:
+
+| Workers | zram Zstd (MiB) | Module store (MiB) | Module charged (MiB) | Net | Put (us) | Get (us) |
+|---:|---:|---:|---:|---:|---:|---:|
+| 4 | 2.84 | 0.150 | 4.16 | -46.5% | 48.8 | 17.4 |
+| 8 | 5.34 | 0.305 | 4.43 | 17.0% | 100.0 | 26.0 |
+| 16 | 10.34 | 0.617 | 4.95 | 52.2% | 175.6 | 45.4 |
+
+The charged total includes the zsmalloc pool, the 2 MiB uncompressed
+template cache, and 32 B/slot metadata.  The module loses at four workers
+because the fixed cache dominates and wins at eight and 16.  It is
+source-portable and must be rebuilt per kernel; the in-tree patch remains
+the integrated zram baseline.  See [`docs/lkm.md`](docs/lkm.md) and
+[`module/lkm/README.md`](module/lkm/README.md).
+
 ![Store footprint, savings vs. Zstd, kernel store split, and lookup ablation](docs/figures/result.svg)
 
 ## Repository layout
@@ -92,6 +113,7 @@ and kernel module build instructions.
 ## Documentation
 
 - [`docs/method.md`](docs/method.md): template pool, eligibility, encode/decode paths.
+- [`docs/lkm.md`](docs/lkm.md): portable loadable module, build, runtime, results.
 - [`docs/evaluation.md`](docs/evaluation.md): experimental setup, CSV mapping, baseline results.
 - [`docs/claims.md`](docs/claims.md): supported findings and explicit non-claims.
 - [`docs/limitations.md`](docs/limitations.md): swap-path boundary, residency, and workload scope.

@@ -34,6 +34,8 @@
 
 #define PAGE 4096UL
 
+static int g_div_bytes = 1;
+
 static long now_us(void)
 {
 	struct timespec ts;
@@ -59,6 +61,19 @@ static inline unsigned char pattern(unsigned long off)
 	return (unsigned char)((off * 131 + (off >> 12) * 17) & 0xff);
 }
 
+static inline unsigned long long splitmix64(unsigned long long x)
+{
+	x += 0x9e3779b97f4a7c15ULL;
+	x = (x ^ (x >> 30)) * 0xbf58476d1ce4e5b9ULL;
+	x = (x ^ (x >> 27)) * 0x94d049bb133111ebULL;
+	return x ^ (x >> 31);
+}
+
+static inline unsigned char mutation(unsigned long off)
+{
+	return (unsigned char)(splitmix64(off) & 0xff);
+}
+
 static void fill_region(unsigned char *p, size_t len)
 {
 	size_t i;
@@ -73,12 +88,16 @@ static int check_region(unsigned char *p, size_t len, int dirty_pct)
 	int bad = 0;
 
 	for (i = 0; i < len; i += PAGE) {
-		unsigned char want = pattern(i);
+		int j;
 
-		if (dirty_pct && ((i / PAGE) * 100 / (len / PAGE)) < (size_t)dirty_pct)
-			want ^= 0x5a;
-		if (p[i] != want)
-			bad++;
+		for (j = 0; j < g_div_bytes; j++) {
+			unsigned char want = pattern(i + j);
+
+			if (dirty_pct && ((i / PAGE) * 100 / (len / PAGE)) < (size_t)dirty_pct)
+				want ^= mutation(i + j);
+			if (p[i + j] != want)
+				bad++;
+		}
 	}
 	return bad;
 }
@@ -88,6 +107,8 @@ int main(int argc, char **argv)
 	const char *mode;
 	int nkids, cow_pct, rounds, do_register = 0;
 	int hold_sec = 0;
+	int do_lkm = 0;
+	int div_bytes = 1;
 	size_t tmpl_len;
 	unsigned char *base;
 	int p1[2], p2[2];
@@ -107,6 +128,13 @@ int main(int argc, char **argv)
 		do_register = 1;
 	if (argc > 7)
 		hold_sec = atoi(argv[7]);
+	if (argc > 8 && !strcmp(argv[8], "lkm"))
+		do_lkm = 1;
+	if (argc > 9)
+		div_bytes = atoi(argv[9]);
+	if (div_bytes < 1 || (size_t)div_bytes > PAGE)
+		div_bytes = 1;
+	g_div_bytes = div_bytes;
 	if (nkids <= 0 || tmpl_len < PAGE || cow_pct < 0 || cow_pct > 100 || rounds <= 0)
 		return 2;
 
@@ -125,10 +153,12 @@ int main(int argc, char **argv)
 
 	if (do_register) {
 		char buf[32];
+		const char *path = do_lkm ? "/sys/kernel/zdelta/register_root" :
+					    "/sys/kernel/mm/zdelta/register_zygote";
 
 		snprintf(buf, sizeof(buf), "%d", getpid());
-		if (write_file("/sys/kernel/mm/zdelta/register_zygote", buf)) {
-			perror("register_zygote");
+		if (write_file(path, buf)) {
+			perror("register_root");
 			return 1;
 		}
 	}
@@ -158,8 +188,12 @@ int main(int argc, char **argv)
 			for (rep = 0; rep < rounds; rep++) {
 				long a = now_us();
 
-				for (i = 0; i < dirty_pages; i++)
-					base[i * PAGE] ^= 0x5a;
+				for (i = 0; i < dirty_pages; i++) {
+					int j;
+
+					for (j = 0; j < div_bytes; j++)
+						base[i * PAGE + j] ^= mutation(i * PAGE + j);
+				}
 				sweep_us += now_us() - a;
 
 				a = now_us();
