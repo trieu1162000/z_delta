@@ -40,8 +40,8 @@ module loses at four workers because the fixed cache dominates; it wins at
 eight and 16.  The table is the per-CPU build.  A single 4 MiB-cache run measured 23.2/10.3 us
 at 16 workers; the 2 MiB cache remains the main configuration.
 
-A divergence sweep at eight workers shows the delta path covering 99.9% of
-pages at 1--512 bytes changed per page, and the prefilter rejecting it at
+A divergence sweep at eight workers shows the delta path covering 99.6--99.9%
+of pages at 1--512 bytes changed per page, and the prefilter rejecting it at
 2 KiB.  Charged savings against a measured zram baseline are 9.2%, 7.4%, and
 5.3% at 1, 64, and 512 bytes; the 2 KiB and 4 KiB points are 9.7% and 4.7%
 above baseline because the fixed cache and slot array dominate.  The
