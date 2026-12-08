@@ -45,35 +45,35 @@ repetitions, 128 MiB zram0, Zstd.
 
 ## Results
 
-At 16 children the zram Zstd configuration holds 10.34 MiB including its
-side array.  The z_delta store is 2.34 MiB: 1.28 MiB payload, 0.73 MiB
-zsmalloc size-class overhead, and 0.32 MiB metadata.  That is a 77.40%
-meta-inclusive reduction (79.9% payload-only).  The 8 MiB raw template pin
-raises the charged footprint to 10.34 MiB, equal to the baseline at this
-scale.
+At 16 children the zram Zstd configuration holds 9.37 MiB including its
+side array.  The z_delta store is 1.34 MiB: 0.59 MiB payload, 0.43 MiB
+zsmalloc size-class overhead, and 0.32 MiB metadata.  That is an 85.7%
+meta-inclusive reduction (93.0% payload-only).  The 8 MiB raw template pin
+raises the charged footprint to 9.34 MiB, slightly below the baseline at
+this scale.
 
 | Children | zram Zstd (MiB) | z_delta store (MiB) | Store saving | Pinned (MiB) | Charged overhead |
 |---:|---:|---:|---:|---:|---:|
-| 4 | 2.84 | 0.84 | 70.6% | 8.00 | 211.1% |
-| 8 | 5.34 | 1.34 | 75.0% | 8.00 | 75.0% |
-| 12 | 7.84 | 1.84 | 76.6% | 8.00 | 25.5% |
-| 16 | 10.34 | 2.34 | 77.4% | 8.00 | 0.0% |
+| 4 | 2.61 | 0.59 | 77.4% | 8.00 | 229.1% |
+| 8 | 4.86 | 0.84 | 82.7% | 8.00 | 81.9% |
+| 12 | 7.12 | 1.09 | 84.7% | 8.00 | 27.7% |
+| 16 | 9.37 | 1.34 | 85.7% | 8.00 | -0.3% |
 
 Every cell reports `bad=0` and `verify_mismatch_count=0`; the raw counters
 are in [`results/kernel_comparison.csv`](../results/kernel_comparison.csv).
 
 ## Accounting and limits
 
-The 77.40% figure is meta-inclusive: the baseline is zram `mem_used_total`
+The 85.7% figure is meta-inclusive: the baseline is zram `mem_used_total`
 plus the same 0.32 MiB side array, and the store is the z_delta
-`mem_used_total` plus that array.  The payload-only ratio is 79.9%.  The
+`mem_used_total` plus that array.  The compressed-payload ratio is 93.0%.  The
 verifier's 8 B/slot array adds 0.25 MiB at 32k slots; it is a debug-only
 option and is excluded from the charged footprint above.  Including it
-raises the 16-child charged footprint to 10.59 MiB, or 2.4% above the
+raises the 16-child charged footprint to 9.59 MiB, or 2.3% above the
 baseline.
 
 The workload is synthetic: each child changes one byte per page, so the
-86.4% gross saving is a best-case bound, not the 57.28% same-VA result on
+93.0% gross saving is a best-case bound, not the 57.28% same-VA result on
 the eight-application population.  The 8 MiB raw template pin is the
 conservative model; the userspace eight-application figure in the main
 README charges a 1.00 MiB compressed template instead.  With a raw pin, that
