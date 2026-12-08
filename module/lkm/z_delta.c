@@ -34,6 +34,7 @@
 #include <linux/spinlock.h>
 #include <linux/ktime.h>
 #include <linux/mm.h>
+#include <linux/binfmts.h>
 #include <linux/highmem.h>
 #include <linux/uaccess.h>
 #include <linux/version.h>
@@ -45,8 +46,7 @@
 #define ZD_PAGE_SHIFT		12
 #define ZD_PAGE_SIZE		PAGE_SIZE
 #define ZD_SECTORS_PER_PAGE	(ZD_PAGE_SIZE >> 9)
-#define ZD_MAX_ROOTS		16
-#define ZD_MAX_TEMPLATES	16384
+#define ZD_MAX_ROOTS		64
 #define ZD_TMPL_HASH_BITS	14
 #define ZD_MM_HASH_BITS		12
 #define ZD_HINT_BITS		13
@@ -90,6 +90,7 @@ struct zd_mm_entry {
 	u16 root;
 	u8 epoch;
 	u8 is_root;
+	pid_t pid;
 };
 
 struct zd_root {
@@ -97,6 +98,9 @@ struct zd_root {
 	u16 id;
 	u8 epoch;
 	bool used;
+	bool active;
+	bool is_auto;
+	unsigned int live_children;
 };
 
 struct zd_hint {
@@ -137,6 +141,8 @@ struct zd_stats {
 	atomic64_t tmpl_cache_hits;
 	atomic64_t tmpl_cache_misses;
 	atomic64_t fallbacks;
+	atomic64_t auto_promoted;
+	atomic64_t exec_pruned;
 };
 
 static struct zd_dev {
@@ -157,7 +163,11 @@ static size_t zd_zbound;
 static unsigned int zd_theta_hi = ZD_DEFAULT_THETA;
 static unsigned int zd_verify = 1;
 static unsigned int zd_cache_pages = ZD_DEFAULT_CACHE;
+static unsigned int zd_auto_track = 1;
+static unsigned int zd_auto_min_children = 4;
+static unsigned int zd_auto_min_anon_mib = 32;
 
+static void zd_root_retire(u16 root);
 static DEFINE_HASHTABLE(zd_mm_ht, ZD_MM_HASH_BITS);
 static DEFINE_SPINLOCK(zd_mm_lock);
 static struct zd_root zd_roots[ZD_MAX_ROOTS];
@@ -166,8 +176,10 @@ static u8 zd_epoch;
 static DEFINE_HASHTABLE(zd_tmpl_ht, ZD_TMPL_HASH_BITS);
 static DEFINE_SPINLOCK(zd_tmpl_lock);
 static DEFINE_MUTEX(zd_tmpl_create_lock);
-static struct zd_tmpl zd_tmpls[ZD_MAX_TEMPLATES];
+static struct zd_tmpl *zd_tmpls;
 static unsigned int zd_tmpl_nr;
+static unsigned int zd_tmpl_max = 65536;
+static DEFINE_SPINLOCK(zd_root_lock);
 
 static struct zd_hint zd_hints[ZD_HINT_SLOTS];
 static DEFINE_SPINLOCK(zd_hint_lock);
@@ -181,6 +193,7 @@ static DEFINE_SPINLOCK(zd_cache_lock);
 static struct kobject *zd_kobj;
 static struct tracepoint *zd_tp_fork;
 static struct tracepoint *zd_tp_exit;
+static struct tracepoint *zd_tp_exec;
 static struct kprobe zd_kp;
 static bool zd_kprobe_ok;
 
@@ -192,6 +205,14 @@ module_param_named(verify, zd_verify, uint, 0644);
 MODULE_PARM_DESC(verify, "Verify reconstructed pages with xxhash64");
 module_param_named(cache_pages, zd_cache_pages, uint, 0444);
 MODULE_PARM_DESC(cache_pages, "Uncompressed template LRU pages");
+module_param_named(max_templates, zd_tmpl_max, uint, 0444);
+MODULE_PARM_DESC(max_templates, "Maximum template snapshots (default 65536)");
+module_param_named(auto_track, zd_auto_track, uint, 0644);
+MODULE_PARM_DESC(auto_track, "Automatically promote fork-heavy or large COW parents");
+module_param_named(auto_min_children, zd_auto_min_children, uint, 0644);
+MODULE_PARM_DESC(auto_min_children, "Auto-promote after this many live children");
+module_param_named(auto_min_anon_mib, zd_auto_min_anon_mib, uint, 0644);
+MODULE_PARM_DESC(auto_min_anon_mib, "Auto-promote a parent with this much anon memory");
 
 static inline unsigned int zd_hash64(u64 v, unsigned int bits)
 {
@@ -252,6 +273,8 @@ static void zd_mm_remove(const struct mm_struct *mm)
 	hash_for_each_possible(zd_mm_ht, e, node, zd_mm_hash(mm)) {
 		if (e->mm == mm) {
 			hash_del_rcu(&e->node);
+			if (e->is_root)
+				zd_root_retire(e->root);
 			spin_unlock(&zd_mm_lock);
 			call_rcu(&e->rcu, zd_mm_free_rcu);
 			return;
@@ -260,21 +283,100 @@ static void zd_mm_remove(const struct mm_struct *mm)
 	spin_unlock(&zd_mm_lock);
 }
 
-static void zd_mm_insert(struct mm_struct *mm, u16 root, u8 epoch, bool is_root)
+static bool zd_mm_remove_pid(pid_t pid)
+{
+	struct zd_mm_entry *e;
+	int bkt;
+
+	spin_lock(&zd_mm_lock);
+	hash_for_each(zd_mm_ht, bkt, e, node) {
+		if (e->pid != pid)
+			continue;
+		hash_del_rcu(&e->node);
+		if (e->is_root)
+			zd_root_retire(e->root);
+		spin_unlock(&zd_mm_lock);
+		call_rcu(&e->rcu, zd_mm_free_rcu);
+		return true;
+	}
+	spin_unlock(&zd_mm_lock);
+	return false;
+}
+
+static void zd_mm_insert(struct mm_struct *mm, u16 root, u8 epoch,
+			 bool is_root, pid_t pid)
 {
 	struct zd_mm_entry *e;
 
-	e = kzalloc(sizeof(*e), GFP_KERNEL);
+	e = kzalloc(sizeof(*e), GFP_ATOMIC);
 	if (!e)
 		return;
 	e->mm = mm;
 	e->root = root;
 	e->epoch = epoch;
 	e->is_root = is_root;
+	e->pid = pid;
 	mmgrab(mm);
 	spin_lock(&zd_mm_lock);
 	hash_add_rcu(zd_mm_ht, &e->node, zd_mm_hash(mm));
 	spin_unlock(&zd_mm_lock);
+}
+
+static bool zd_root_active(u16 root)
+{
+	struct zd_root *r;
+
+	if (!root || root > ZD_MAX_ROOTS)
+		return false;
+	r = &zd_roots[root - 1];
+	return READ_ONCE(r->used) && READ_ONCE(r->active);
+}
+
+static struct zd_root *zd_root_alloc(struct mm_struct *mm, bool active,
+				     bool is_auto)
+{
+	struct zd_root *r = NULL;
+
+	spin_lock(&zd_root_lock);
+	for (int i = 0; i < ZD_MAX_ROOTS; i++) {
+		if (!zd_roots[i].used) {
+			r = &zd_roots[i];
+			r->mm = mm;
+			r->id = i + 1;
+			r->epoch = ++zd_epoch;
+			if (!r->epoch)
+				r->epoch = ++zd_epoch;
+			r->used = true;
+			r->active = active;
+			r->is_auto = is_auto;
+			r->live_children = 0;
+			mmgrab(mm);
+			break;
+		}
+	}
+	spin_unlock(&zd_root_lock);
+	return r;
+}
+
+static void zd_root_retire(u16 root)
+{
+	struct zd_root *r;
+
+	if (!root || root > ZD_MAX_ROOTS)
+		return;
+	r = &zd_roots[root - 1];
+	spin_lock(&zd_root_lock);
+	if (r->used) {
+		struct mm_struct *mm = r->mm;
+
+		r->used = false;
+		r->active = false;
+		r->mm = NULL;
+		spin_unlock(&zd_root_lock);
+		mmput_async(mm);
+		return;
+	}
+	spin_unlock(&zd_root_lock);
 }
 
 static struct mm_struct *zd_root_get_mm(u16 root)
@@ -283,6 +385,8 @@ static struct mm_struct *zd_root_get_mm(u16 root)
 	struct mm_struct *mm = NULL;
 	int bkt;
 
+	if (!zd_root_active(root))
+		return NULL;
 	rcu_read_lock();
 	hash_for_each_rcu(zd_mm_ht, bkt, e, node) {
 		if (e->is_root && e->root == root) {
@@ -299,22 +403,58 @@ static void zd_fork_probe(void *ignore, struct task_struct *parent,
 			  struct task_struct *child)
 {
 	struct zd_mm_entry *e;
+	struct zd_root *r = NULL;
 	u16 root = 0;
 	u8 epoch = 0;
-	bool found = false;
 
-	if (!parent || !child || !parent->mm || !child->mm)
+	if (!parent || !child || !parent->mm || !child->mm ||
+	    parent->mm == child->mm)
 		return;
+
 	rcu_read_lock();
 	e = zd_mm_lookup(parent->mm);
-	if (e) {
-		root = e->root;
-		epoch = e->epoch;
-		found = true;
-	}
 	rcu_read_unlock();
-	if (found)
-		zd_mm_insert(child->mm, root, epoch, false);
+
+	if (!e && zd_auto_track) {
+		r = zd_root_alloc(parent->mm, false, true);
+		if (!r)
+			return;
+		zd_mm_insert(parent->mm, r->id, r->epoch, true, parent->pid);
+		rcu_read_lock();
+		e = zd_mm_lookup(parent->mm);
+		rcu_read_unlock();
+	}
+	if (!e)
+		return;
+
+	root = e->root;
+	epoch = e->epoch;
+	spin_lock(&zd_root_lock);
+	if (root && root <= ZD_MAX_ROOTS) {
+		r = &zd_roots[root - 1];
+		if (r->used) {
+			r->live_children++;
+			if (!r->active &&
+			    (r->live_children >= zd_auto_min_children ||
+			     (r->live_children >= 1 &&
+			      (get_mm_counter(parent->mm, MM_ANONPAGES) >>
+			       (20 - PAGE_SHIFT)) >= zd_auto_min_anon_mib))) {
+				r->active = true;
+				atomic64_inc(&zd_stats.auto_promoted);
+			}
+		}
+	}
+	spin_unlock(&zd_root_lock);
+	zd_mm_insert(child->mm, root, epoch, false, child->pid);
+}
+
+static void zd_exec_probe(void *ignore, struct task_struct *p, pid_t old_pid,
+			  struct linux_binprm *bprm)
+{
+	if (!p || !p->mm)
+		return;
+	if (zd_mm_remove_pid(p->pid))
+		atomic64_inc(&zd_stats.exec_pruned);
 }
 
 static void zd_exit_probe(void *ignore, struct task_struct *p, bool group_dead)
@@ -325,8 +465,18 @@ static void zd_exit_probe(void *ignore, struct task_struct *p, bool group_dead)
 		return;
 	rcu_read_lock();
 	e = zd_mm_lookup(p->mm);
-	if (e && !e->is_root && group_dead)
-		zd_mm_remove(p->mm);
+	if (e) {
+		if (!e->is_root && e->root && e->root <= ZD_MAX_ROOTS) {
+			struct zd_root *r = &zd_roots[e->root - 1];
+
+			spin_lock(&zd_root_lock);
+			if (r->used && r->live_children)
+				r->live_children--;
+			spin_unlock(&zd_root_lock);
+		}
+		if (e->is_root || group_dead)
+			zd_mm_remove(p->mm);
+	}
 	rcu_read_unlock();
 }
 
@@ -336,6 +486,8 @@ static void zd_tp_find(struct tracepoint *tp, void *priv)
 		zd_tp_fork = tp;
 	else if (!strcmp(tp->name, "sched_process_exit"))
 		zd_tp_exit = tp;
+	else if (!strcmp(tp->name, "sched_process_exec"))
+		zd_tp_exec = tp;
 }
 
 static int zd_lineage_init(void)
@@ -343,16 +495,20 @@ static int zd_lineage_init(void)
 	int ret;
 
 	for_each_kernel_tracepoint(zd_tp_find, NULL);
-	if (!zd_tp_fork || !zd_tp_exit) {
-		pr_warn("scheduler tracepoints unavailable\n");
+	if (!zd_tp_fork || !zd_tp_exit || !zd_tp_exec)
 		return -ENOENT;
-	}
 	ret = tracepoint_probe_register(zd_tp_fork, zd_fork_probe, NULL);
 	if (ret)
 		return ret;
 	ret = tracepoint_probe_register(zd_tp_exit, zd_exit_probe, NULL);
 	if (ret) {
 		tracepoint_probe_unregister(zd_tp_fork, zd_fork_probe, NULL);
+		return ret;
+	}
+	ret = tracepoint_probe_register(zd_tp_exec, zd_exec_probe, NULL);
+	if (ret) {
+		tracepoint_probe_unregister(zd_tp_fork, zd_fork_probe, NULL);
+		tracepoint_probe_unregister(zd_tp_exit, zd_exit_probe, NULL);
 		return ret;
 	}
 	return 0;
@@ -364,6 +520,8 @@ static void zd_lineage_exit(void)
 		tracepoint_probe_unregister(zd_tp_fork, zd_fork_probe, NULL);
 	if (zd_tp_exit)
 		tracepoint_probe_unregister(zd_tp_exit, zd_exit_probe, NULL);
+	if (zd_tp_exec)
+		tracepoint_probe_unregister(zd_tp_exec, zd_exec_probe, NULL);
 }
 
 /* ------------------------------------------------------------------ */
@@ -390,7 +548,7 @@ static int zd_kprobe_pre(struct kprobe *p, struct pt_regs *regs)
 
 	rcu_read_lock();
 	e = zd_mm_lookup(vma->vm_mm);
-	if (!e) {
+	if (!e || e->is_root || !zd_root_active(e->root)) {
 		rcu_read_unlock();
 		return 0;
 	}
@@ -566,7 +724,7 @@ static struct zd_tmpl *zd_tmpl_create(u16 root, u8 epoch, unsigned long va,
 		mutex_unlock(&zd_tmpl_create_lock);
 		return t;
 	}
-	if (zd_tmpl_nr >= ZD_MAX_TEMPLATES) {
+	if (zd_tmpl_nr >= zd_tmpl_max) {
 		spin_unlock(&zd_tmpl_lock);
 		mutex_unlock(&zd_tmpl_create_lock);
 		return NULL;
@@ -988,7 +1146,9 @@ static int zd_disk_init(void)
 		.logical_block_size = ZD_PAGE_SIZE,
 		.physical_block_size = ZD_PAGE_SIZE,
 		.io_min = ZD_PAGE_SIZE,
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 11, 0)
 		.features = BLK_FEAT_SYNCHRONOUS | BLK_FEAT_NOWAIT,
+#endif
 	};
 	struct gendisk *disk;
 	int ret;
@@ -1005,7 +1165,7 @@ static int zd_disk_init(void)
 	for (unsigned long i = 0; i < zd_dev.nr_slots; i++)
 		spin_lock_init(&zd_dev.slot_locks[i]);
 
-	disk = blk_alloc_disk(&lim, NUMA_NO_NODE);
+	disk = zd_compat_alloc_disk(&lim, NUMA_NO_NODE);
 	if (IS_ERR(disk))
 		return PTR_ERR(disk);
 	zd_major = register_blkdev(0, ZD_NAME);
@@ -1080,25 +1240,19 @@ static ssize_t register_root_store(struct kobject *kobj,
 	if (!mm)
 		return -EINVAL;
 
-	for (int i = 0; i < ZD_MAX_ROOTS; i++) {
-		if (!zd_roots[i].used) {
-			slot = i;
-			break;
+	{
+		struct zd_root *r = zd_root_alloc(mm, true, false);
+
+		if (!r) {
+			mmput(mm);
+			return -ENOSPC;
 		}
-	}
-	if (slot < 0) {
+		slot = r->id;
+		epoch = r->epoch;
 		mmput(mm);
-		return -ENOSPC;
+		zd_mm_insert(r->mm, slot, epoch, true, pid);
+		pr_info("registered root %d pid %d epoch %u\n", slot, pid, epoch);
 	}
-	epoch = ++zd_epoch;
-	if (!epoch)
-		epoch = ++zd_epoch;
-	zd_roots[slot].mm = mm;
-	zd_roots[slot].id = slot + 1;
-	zd_roots[slot].epoch = epoch;
-	zd_roots[slot].used = true;
-	zd_mm_insert(mm, slot + 1, epoch, true);
-	pr_info("registered root %d pid %d epoch %u\n", slot + 1, pid, epoch);
 	return len;
 }
 
@@ -1121,7 +1275,12 @@ static ssize_t stat_show(struct kobject *kobj, struct kobj_attribute *attr,
 		"hints %llu\n"
 		"put_ns_total %llu\n"
 		"get_ns_total %llu\n"
-		"verify_mismatch_count %llu\n",
+		"verify_mismatch_count %llu\n"
+		"auto_track %u\n"
+		"auto_promoted_roots %llu\n"
+		"exec_pruned %llu\n"
+		"max_templates %u\n"
+		"template_meta_bytes %llu\n",
 		(u64)atomic64_read(&zd_stats.orig_bytes),
 		(u64)atomic64_read(&zd_stats.compr_bytes),
 		mem, cache, zd_tmpl_nr,
@@ -1132,12 +1291,18 @@ static ssize_t stat_show(struct kobject *kobj, struct kobj_attribute *attr,
 		(u64)atomic64_read(&zd_stats.hints),
 		(u64)atomic64_read(&zd_stats.put_ns),
 		(u64)atomic64_read(&zd_stats.get_ns),
-		(u64)atomic64_read(&zd_stats.verify_mismatch));
+		(u64)atomic64_read(&zd_stats.verify_mismatch),
+		zd_auto_track,
+		(u64)atomic64_read(&zd_stats.auto_promoted),
+		(u64)atomic64_read(&zd_stats.exec_pruned),
+		zd_tmpl_max,
+		(u64)zd_tmpl_max * sizeof(struct zd_tmpl));
 }
 
 static struct kobj_attribute register_root_attr =
 	__ATTR_WO(register_root);
 static struct kobj_attribute stat_attr = __ATTR_RO(stat);
+static struct kobj_attribute stats_attr = __ATTR(stats, 0444, stat_show, NULL);
 
 /* ------------------------------------------------------------------ */
 /* init/exit                                                          */
@@ -1235,9 +1400,18 @@ static int __init zd_init(void)
 	if (!zd_zbound)
 		return -EINVAL;
 
-	zd_dev.pool = zs_create_pool(ZD_NAME);
-	if (!zd_dev.pool)
+	if (!zd_tmpl_max)
+		zd_tmpl_max = 65536;
+	zd_tmpls = vzalloc(array_size(zd_tmpl_max, sizeof(*zd_tmpls)));
+	if (!zd_tmpls)
 		return -ENOMEM;
+
+	zd_dev.pool = zs_create_pool(ZD_NAME);
+	if (!zd_dev.pool) {
+		vfree(zd_tmpls);
+		zd_tmpls = NULL;
+		return -ENOMEM;
+	}
 
 	ret = zd_cpu_init();
 	if (ret) {
@@ -1271,7 +1445,8 @@ static int __init zd_init(void)
 		goto err_probe;
 	}
 	if (sysfs_create_file(zd_kobj, &register_root_attr.attr) ||
-	    sysfs_create_file(zd_kobj, &stat_attr.attr)) {
+	    sysfs_create_file(zd_kobj, &stat_attr.attr) ||
+	    sysfs_create_file(zd_kobj, &stats_attr.attr)) {
 		ret = -ENOMEM;
 		goto err_kobj;
 	}
@@ -1304,6 +1479,7 @@ static void __exit zd_exit(void)
 	if (zd_kobj) {
 		sysfs_remove_file(zd_kobj, &register_root_attr.attr);
 		sysfs_remove_file(zd_kobj, &stat_attr.attr);
+		sysfs_remove_file(zd_kobj, &stats_attr.attr);
 		kobject_put(zd_kobj);
 		zd_kobj = NULL;
 	}
@@ -1326,6 +1502,8 @@ static void __exit zd_exit(void)
 	zd_cpu_exit();
 	if (zd_dev.pool)
 		zs_destroy_pool(zd_dev.pool);
+	vfree(zd_tmpls);
+	zd_tmpls = NULL;
 	pr_info("unloaded\n");
 }
 
