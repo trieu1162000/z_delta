@@ -163,6 +163,36 @@ int main(int argc, char **argv)
 		}
 	}
 
+	if (!strcmp(mode, "single")) {
+		size_t pages = tmpl_len / PAGE;
+		size_t dirty_pages = pages * cow_pct / 100;
+		long sweep_us = 0, restore_us = 0;
+		int bad = 0;
+
+		for (k = 0; k < rounds; k++) {
+			size_t i;
+			long a = now_us();
+
+			for (i = 0; i < dirty_pages; i++) {
+				int j;
+
+				for (j = 0; j < div_bytes; j++)
+					base[i * PAGE + j] ^= mutation(i * PAGE + j);
+			}
+			sweep_us += now_us() - a;
+			a = now_us();
+			if (madvise(base, dirty_pages * PAGE, MADV_PAGEOUT))
+				perror("madvise");
+			sweep_us += now_us() - a;
+			a = now_us();
+			bad += check_region(base, dirty_pages * PAGE, 100);
+			restore_us += now_us() - a;
+		}
+		printf("SINGLE pages %zu rounds %d bad %d sweep_us %ld restore_us %ld\n",
+		       dirty_pages, rounds, bad, sweep_us, restore_us);
+		return bad ? 1 : 0;
+	}
+
 	if (hold_sec > 0) {
 		if (pipe(p1) || pipe(p2)) {
 			perror("pipe");
