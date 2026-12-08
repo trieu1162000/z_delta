@@ -15,12 +15,12 @@
 5. `mmd` lowers `zram` occupancy at the cost of flash writeback and higher
    read latency, representing a distinct memory-tiering trade-off.
 6. In the controlled 128 MiB swap-path comparison, the z_delta store is
-   77.4% smaller than zram Zstd at 16 children; the 8 MiB raw template pin
-   makes the charged footprint equal to the baseline at 16 children and
-   211.1/75.0/25.5% higher at 4/8/12.  Every cell reports zero verification
-   failures.  With the verifier disabled, per-page put latency is 5.03 us
-   versus 3.97 us and per-page get latency is 2.97 us versus 1.45 us; the
-   verifier raises put/get to 7.16/3.50 us.
+   85.7% smaller than zram Zstd at 16 children (93.0% payload-only); the
+   8 MiB raw template pin makes the charged footprint 9.34 MiB versus
+   9.37 MiB at 16 children and 229.1/81.9/27.7% higher at 4/8/12.  Every
+   cell reports zero verification failures.  The in-tree verifier-on
+   put/get latency is 22.74/7.29 us at 16 children; the portable module
+   measures 31.0/6.2 us on a smaller VM configuration.
 
 ## Out of scope
 
