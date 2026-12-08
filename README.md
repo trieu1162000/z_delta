@@ -69,9 +69,9 @@ per worker count:
 
 | Workers | zram Zstd (MiB) | Module store (MiB) | Module charged (MiB) | Net | Put (us) | Get (us) |
 |---:|---:|---:|---:|---:|---:|---:|
-| 4 | 2.84 | 0.150 | 4.16 | -46.5% | 48.8 | 17.4 |
-| 8 | 5.34 | 0.305 | 4.43 | 17.0% | 100.0 | 26.0 |
-| 16 | 10.34 | 0.617 | 4.95 | 52.2% | 175.6 | 45.4 |
+| 4 | 2.84 | 0.145 | 4.16 | -46.4% | 13.4 | 3.0 |
+| 8 | 5.34 | 0.299 | 4.42 | 17.2% | 17.5 | 3.7 |
+| 16 | 10.34 | 0.602 | 4.93 | 52.4% | 31.0 | 6.2 |
 
 The charged total includes the zsmalloc pool, the 2 MiB uncompressed
 template cache, and 32 B/slot metadata.  The module loses at four workers
