@@ -740,7 +740,8 @@ static struct zd_tmpl *zd_tmpl_create(u16 root, u8 epoch, unsigned long va,
 	unsigned int idx;
 	int ret;
 
-	mutex_lock(&zd_tmpl_create_lock);
+	if (!mutex_trylock(&zd_tmpl_create_lock))
+		return NULL;
 
 	spin_lock(&zd_tmpl_lock);
 	t = zd_tmpl_find(root, epoch, va);
@@ -769,10 +770,14 @@ static struct zd_tmpl *zd_tmpl_create(u16 root, u8 epoch, unsigned long va,
 	if (!mm)
 		goto fail;
 
-	mmap_read_lock(mm);
-	ret = get_user_pages_remote(mm, va, 1, FOLL_GET, &page, NULL);
+	if (!mmap_read_trylock(mm)) {
+		mmput_async(mm);
+		goto fail;
+	}
+	ret = get_user_pages_remote(mm, va, 1, FOLL_GET | FOLL_NOWAIT,
+				    &page, NULL);
 	mmap_read_unlock(mm);
-	mmput(mm);
+	mmput_async(mm);
 	if (ret != 1)
 		goto fail;
 
@@ -780,7 +785,8 @@ static struct zd_tmpl *zd_tmpl_create(u16 root, u8 epoch, unsigned long va,
 	ret = zd_compress_page(c, src, c->cbuf, &clen);
 	kunmap_local(src);
 	put_page(page);
-	if (ret)
+	page = NULL;
+	if (ret || clen > ZD_PAGE_SIZE)
 		goto fail;
 
 	t->handle = zs_malloc(zd_dev.pool, clen,
@@ -923,12 +929,20 @@ static int zd_store(unsigned long index, struct page *page)
 		hash = xxh64(page_address(page), ZD_PAGE_SIZE, 0) | 1;
 
 	t0 = ktime_get_ns();
+	/* Template creation must not run under c->lock. */
+	if (zd_hint_take(folio, &va, &root, &epoch))
+		t = zd_tmpl_get(root, epoch, va, true, c);
+
 	mutex_lock(&c->lock);
 	src = kmap_local_page(page);
 	ret = zd_compress_page(c, src, c->cbuf, &plen);
 	if (ret || plen > ZD_PAGE_SIZE) {
 		/* Store raw page if it does not compress below one page. */
 		kunmap_local(src);
+		if (t) {
+			zd_tmpl_put(t);
+			t = NULL;
+		}
 		handle = zs_malloc(zd_dev.pool, ZD_PAGE_SIZE,
 				   GFP_NOIO | __GFP_NOWARN | __GFP_HIGHMEM |
 				   __GFP_MOVABLE, NUMA_NO_NODE);
@@ -944,45 +958,44 @@ static int zd_store(unsigned long index, struct page *page)
 		goto install;
 	}
 
-	if (zd_hint_take(folio, &va, &root, &epoch)) {
-		t = zd_tmpl_get(root, epoch, va, true, c);
-		if (t) {
-			tmpl = (u32)(t - zd_tmpls) + 1;
-			tp = zd_tmpl_map(t, c, &cached);
-			if (!memcmp(src, tp, ZD_PAGE_SIZE)) {
-				flags = ZD_SLOT_EXACT;
-				clen = 0;
-				zd_tmpl_unmap(t, tp, cached);
-				zd_tmpl_put(t);
-				kunmap_local(src);
-				goto install;
-			}
-			match = 0;
-			{
-				unsigned int i;
-
-				for (i = 0; i < ZD_PAGE_SIZE / sizeof(u64); i++)
-					if (((const u64 *)src)[i] ==
-					    ((const u64 *)tp)[i])
-						match++;
-				match = match * 100 / (ZD_PAGE_SIZE / sizeof(u64));
-			}
-			if (match >= zd_theta_hi) {
-				unsigned int i;
-
-				for (i = 0; i < ZD_PAGE_SIZE / sizeof(u64); i++)
-					((u64 *)c->xbuf)[i] =
-						((const u64 *)src)[i] ^
-						((const u64 *)tp)[i];
-				if (!zd_compress_page(c, c->xbuf, c->cbuf, &dlen) &&
-				    dlen < plen) {
-					flags = ZD_SLOT_DELTA;
-					clen = dlen;
-				}
-			}
+	if (t) {
+		tmpl = (u32)(t - zd_tmpls) + 1;
+		tp = zd_tmpl_map(t, c, &cached);
+		if (!memcmp(src, tp, ZD_PAGE_SIZE)) {
+			flags = ZD_SLOT_EXACT;
+			clen = 0;
 			zd_tmpl_unmap(t, tp, cached);
 			zd_tmpl_put(t);
+			t = NULL;
+			kunmap_local(src);
+			goto install;
 		}
+		match = 0;
+		{
+			unsigned int i;
+
+			for (i = 0; i < ZD_PAGE_SIZE / sizeof(u64); i++)
+				if (((const u64 *)src)[i] ==
+				    ((const u64 *)tp)[i])
+					match++;
+			match = match * 100 / (ZD_PAGE_SIZE / sizeof(u64));
+		}
+		if (match >= zd_theta_hi) {
+			unsigned int i;
+
+			for (i = 0; i < ZD_PAGE_SIZE / sizeof(u64); i++)
+				((u64 *)c->xbuf)[i] =
+					((const u64 *)src)[i] ^
+					((const u64 *)tp)[i];
+			if (!zd_compress_page(c, c->xbuf, c->cbuf, &dlen) &&
+			    dlen < plen) {
+				flags = ZD_SLOT_DELTA;
+				clen = dlen;
+			}
+		}
+		zd_tmpl_unmap(t, tp, cached);
+		zd_tmpl_put(t);
+		t = NULL;
 	}
 	if (flags != ZD_SLOT_DELTA) {
 		flags = ZD_SLOT_NORMAL;
@@ -1073,6 +1086,8 @@ static int zd_load(unsigned long index, struct page *page)
 		}
 		atomic_dec(&t->refs);
 	} else {
+		bool read_closed = false;
+
 		spin_lock(&zd_tmpl_lock);
 		src = zs_obj_read_begin(zd_dev.pool, slot.handle, c->xbuf);
 		spin_unlock(&zd_tmpl_lock);
@@ -1080,6 +1095,12 @@ static int zd_load(unsigned long index, struct page *page)
 			u8 *tmp = c->dbuf;
 
 			ret = zd_decompress_page(c, tmp, src, slot.clen);
+			/* End the zspage read before mapping the template. */
+			spin_lock(&zd_tmpl_lock);
+			zs_obj_read_end(zd_dev.pool, slot.handle, src);
+			spin_unlock(&zd_tmpl_lock);
+			src = NULL;
+			read_closed = true;
 			if (!ret && slot.tmpl && slot.tmpl <= zd_tmpl_nr) {
 				t = &zd_tmpls[slot.tmpl - 1];
 				atomic_inc(&t->refs);
@@ -1101,9 +1122,11 @@ static int zd_load(unsigned long index, struct page *page)
 		} else {
 			ret = zd_decompress_page(c, dst, src, slot.clen);
 		}
-		spin_lock(&zd_tmpl_lock);
-		zs_obj_read_end(zd_dev.pool, slot.handle, src);
-		spin_unlock(&zd_tmpl_lock);
+		if (!read_closed) {
+			spin_lock(&zd_tmpl_lock);
+			zs_obj_read_end(zd_dev.pool, slot.handle, src);
+			spin_unlock(&zd_tmpl_lock);
+		}
 	}
 out:
 	kunmap_local(dst);
