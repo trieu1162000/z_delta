@@ -1,0 +1,29 @@
+{
+  "architecture": "x86_64",
+  "cgroup_controllers": "memory pids",
+  "cgroup_v2": true,
+  "cpu_count": 4,
+  "has_gunicorn": false,
+  "has_memcached": false,
+  "has_redis": false,
+  "has_zstd_cli": false,
+  "kernel_release": "6.18.33-cf618+",
+  "ksm": false,
+  "mem_total_bytes": 4077862912,
+  "profile": "proto",
+  "psi_memory": true,
+  "uname": {
+    "machine": "x86_64",
+    "node": "localhost",
+    "processor": "",
+    "release": "6.18.33-cf618+",
+    "system": "Linux",
+    "version": "#9 SMP PREEMPT Mon Dec  7 21:16:02 +07 2026"
+  },
+  "virtualization": "bare-metal",
+  "zdelta_stats": false,
+  "zram_algorithm_params": true,
+  "zram_id": "1",
+  "zram_multi_comp": true,
+  "zram_stat": true
+}

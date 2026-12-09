@@ -1,0 +1,5 @@
+mutation_bytes,workers,compressor,orig_pages,exact_hits,sim_delta_hits,va_delta_hits,scan_cpu_ms,va_cpu_ms,sim_ratio,va_ratio
+1,8,zlib,1024,516,508,508,386.04,221.4,7.622,7.622
+64,8,zlib,1024,512,512,512,952.89,926.72,7.141,7.141
+512,8,zlib,1024,512,512,512,796.33,315.15,5.071,5.071
+2048,8,zlib,1024,512,512,0,728.1,289.66,2.588,1.596

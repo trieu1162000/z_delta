@@ -1,0 +1,11 @@
+source_commit: b5d6330
+source_path: module/lkm/z_delta.c
+source_sha256: 5d7e18239af1585f93189bff4e3102c178f4eed299927c252731206e757fe916
+module_path: module/lkm/z_delta.ko
+module_sha256: 26574bbead377cd7921d93c3f6008ef3dfb17f513323958c6a191803ea76f481
+kernel_release: 6.18.33-cf618+
+profile: proto
+reps: 5
+run_command: REPS=5 sh internal/bench/linux_suite/run_all.sh --profile proto
+guest_content_compressor: zlib
+host_content_compressor: zstd 1.5.7
