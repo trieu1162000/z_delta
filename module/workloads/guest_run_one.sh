@@ -8,8 +8,8 @@ n=$3
 reg=$4
 swapoff /dev/block/zram0 2>/dev/null
 echo 1 > /sys/block/zram0/reset
-echo 134217728 > /sys/block/zram0/disksize
 echo zstd > /sys/block/zram0/comp_algorithm
+echo 134217728 > /sys/block/zram0/disksize
 mkswap /dev/block/zram0 >/dev/null 2>&1
 swapon -p 100 /dev/block/zram0
 if [ "$reg" = "register" ]; then

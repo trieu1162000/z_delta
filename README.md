@@ -44,15 +44,15 @@ zram0 with `MADV_PAGEOUT`; five interleaved repetitions sample `mm_stat` and
 
 | Children | zram Zstd (MiB) | z_delta store (MiB) | Store saving | Pinned (MiB) | Charged overhead |
 |---:|---:|---:|---:|---:|---:|
-| 4 | 2.84 | 0.84 | 70.6% | 8.00 | 211.1% |
-| 8 | 5.34 | 1.34 | 75.0% | 8.00 | 75.0% |
-| 12 | 7.84 | 1.84 | 76.6% | 8.00 | 25.5% |
-| 16 | 10.34 | 2.34 | 77.4% | 8.00 | 0.0% |
+| 4 | 2.61 | 0.84 | 67.8% | 8.00 | 238.7% |
+| 8 | 4.86 | 1.09 | 77.6% | 8.00 | 87.0% |
+| 12 | 7.12 | 1.34 | 81.2% | 8.00 | 31.2% |
+| 16 | 9.37 | 1.59 | 83.0% | 8.00 | 2.3% |
 
 At 16 children the 8 MiB raw template pin cancels the store saving; the
-charged footprint is 10.34 MiB, equal to the zram baseline.  The 77.4%
-figure is meta-inclusive (payload-only 79.9%).  The workload is synthetic
-(one byte changed per page), so 86.4% gross is a best-case bound, not the
+charged footprint is 9.59 MiB, 2.3% above the 9.37 MiB zram baseline.
+The 83.0% figure is meta-inclusive; the compressed payload is 93.0% smaller.  The workload is synthetic
+(one byte changed per page), so 93.0% gross is a best-case bound, not the
 57.28% same-VA result on the eight-application population.  The public
 snapshot includes the workload and raw counters; the kernel patch is not
 included.  Full protocol and accounting:
@@ -69,9 +69,9 @@ per worker count:
 
 | Workers | zram Zstd (MiB) | Module store (MiB) | Module charged (MiB) | Net | Put (us) | Get (us) |
 |---:|---:|---:|---:|---:|---:|---:|
-| 4 | 2.84 | 0.145 | 4.16 | -46.4% | 13.4 | 3.0 |
-| 8 | 5.34 | 0.299 | 4.42 | 17.2% | 17.5 | 3.7 |
-| 16 | 10.34 | 0.602 | 4.93 | 52.4% | 31.0 | 6.2 |
+| 4 | 2.61 | 0.145 | 4.16 | -59.1% | 13.4 | 3.0 |
+| 8 | 4.86 | 0.299 | 4.42 | 9.1% | 17.5 | 3.7 |
+| 16 | 9.37 | 0.602 | 4.93 | 47.4% | 31.0 | 6.2 |
 
 The charged total includes the zsmalloc pool, the 2 MiB uncompressed
 template cache, and 32 B/slot metadata.  The module loses at four workers
