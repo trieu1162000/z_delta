@@ -303,14 +303,14 @@ static bool zd_mm_remove_pid(pid_t pid)
 	return false;
 }
 
-static void zd_mm_insert(struct mm_struct *mm, u16 root, u8 epoch,
+static bool zd_mm_insert(struct mm_struct *mm, u16 root, u8 epoch,
 			 bool is_root, pid_t pid)
 {
-	struct zd_mm_entry *e;
+	struct zd_mm_entry *e, *old;
 
 	e = kzalloc(sizeof(*e), GFP_ATOMIC);
 	if (!e)
-		return;
+		return false;
 	e->mm = mm;
 	e->root = root;
 	e->epoch = epoch;
@@ -318,8 +318,17 @@ static void zd_mm_insert(struct mm_struct *mm, u16 root, u8 epoch,
 	e->pid = pid;
 	mmgrab(mm);
 	spin_lock(&zd_mm_lock);
+	hash_for_each_possible(zd_mm_ht, old, node, zd_mm_hash(mm)) {
+		if (old->mm == mm) {
+			spin_unlock(&zd_mm_lock);
+			mmdrop(mm);
+			kfree(e);
+			return false;
+		}
+	}
 	hash_add_rcu(zd_mm_ht, &e->node, zd_mm_hash(mm));
 	spin_unlock(&zd_mm_lock);
+	return true;
 }
 
 static bool zd_root_active(u16 root)
@@ -373,7 +382,7 @@ static void zd_root_retire(u16 root)
 		r->active = false;
 		r->mm = NULL;
 		spin_unlock(&zd_root_lock);
-		mmput_async(mm);
+		mmdrop(mm);
 		return;
 	}
 	spin_unlock(&zd_root_lock);
@@ -474,7 +483,7 @@ static void zd_exit_probe(void *ignore, struct task_struct *p, bool group_dead)
 				r->live_children--;
 			spin_unlock(&zd_root_lock);
 		}
-		if (e->is_root || group_dead)
+		if (group_dead)
 			zd_mm_remove(p->mm);
 	}
 	rcu_read_unlock();
@@ -1250,7 +1259,10 @@ static ssize_t register_root_store(struct kobject *kobj,
 		slot = r->id;
 		epoch = r->epoch;
 		mmput(mm);
-		zd_mm_insert(r->mm, slot, epoch, true, pid);
+		if (!zd_mm_insert(r->mm, slot, epoch, true, pid)) {
+			zd_root_retire(slot);
+			return -EEXIST;
+		}
 		pr_info("registered root %d pid %d epoch %u\n", slot, pid, epoch);
 	}
 	return len;
@@ -1487,9 +1499,20 @@ static void __exit zd_exit(void)
 	zd_lineage_exit();
 	zd_disk_exit();
 	rcu_barrier();
+	{
+		struct zd_mm_entry *e;
+		struct hlist_node *tmp;
+		int bkt;
+
+		hash_for_each_safe(zd_mm_ht, bkt, tmp, e, node) {
+			hash_del(&e->node);
+			mmdrop(e->mm);
+			kfree(e);
+		}
+	}
 	for (int i = 0; i < ZD_MAX_ROOTS; i++) {
 		if (zd_roots[i].used) {
-			mmput(zd_roots[i].mm);
+			mmdrop(zd_roots[i].mm);
 			zd_roots[i].used = false;
 		}
 	}
