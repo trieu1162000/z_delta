@@ -158,6 +158,7 @@ static int zd_major;
 
 static struct zd_stats zd_stats;
 static struct zd_cpu __percpu *zd_cpus;
+static struct zd_cpu zd_tmpl_ws;
 static zstd_parameters zd_params;
 static size_t zd_zbound;
 static unsigned int zd_theta_hi = ZD_DEFAULT_THETA;
@@ -729,9 +730,9 @@ static int zd_decompress_page(struct zd_cpu *c, void *dst, const void *src,
 	return 0;
 }
 
-static struct zd_tmpl *zd_tmpl_create(u16 root, u8 epoch, unsigned long va,
-				      struct zd_cpu *c)
+static struct zd_tmpl *zd_tmpl_create(u16 root, u8 epoch, unsigned long va)
 {
+	struct zd_cpu *ws = &zd_tmpl_ws;
 	struct zd_tmpl *t, *old;
 	struct mm_struct *mm;
 	struct page *page = NULL;
@@ -782,10 +783,11 @@ static struct zd_tmpl *zd_tmpl_create(u16 root, u8 epoch, unsigned long va,
 		goto fail;
 
 	src = kmap_local_page(page);
-	ret = zd_compress_page(c, src, c->cbuf, &clen);
+	memcpy(ws->tbuf, src, ZD_PAGE_SIZE);
 	kunmap_local(src);
 	put_page(page);
 	page = NULL;
+	ret = zd_compress_page(ws, ws->tbuf, ws->cbuf, &clen);
 	if (ret || clen > ZD_PAGE_SIZE)
 		goto fail;
 
@@ -794,7 +796,7 @@ static struct zd_tmpl *zd_tmpl_create(u16 root, u8 epoch, unsigned long va,
 			      __GFP_MOVABLE, NUMA_NO_NODE);
 	if (IS_ERR_VALUE(t->handle))
 		goto fail;
-	zs_obj_write(zd_dev.pool, t->handle, c->cbuf, clen);
+	zs_obj_write(zd_dev.pool, t->handle, ws->cbuf, clen);
 	t->clen = clen;
 
 	spin_lock(&zd_tmpl_lock);
@@ -810,24 +812,14 @@ static struct zd_tmpl *zd_tmpl_create(u16 root, u8 epoch, unsigned long va,
 	hash_add(zd_tmpl_ht, &t->node, zd_tmpl_hash(root, epoch, va));
 	spin_unlock(&zd_tmpl_lock);
 
-	/* Optional uncompressed hot copy; failure is not fatal. */
+	/* Hot copy is taken directly from the private workspace. */
 	if (zd_cache_pages) {
 		struct page *cp = zd_cache_acquire();
 
 		if (cp) {
 			void *tmp = kmap_local_page(cp);
 
-			spin_lock(&zd_tmpl_lock);
-			if (t->handle)
-				src = zs_obj_read_begin(zd_dev.pool, t->handle,
-							c->xbuf);
-			spin_unlock(&zd_tmpl_lock);
-			if (t->handle) {
-				zd_decompress_page(c, tmp, src, t->clen);
-				spin_lock(&zd_tmpl_lock);
-				zs_obj_read_end(zd_dev.pool, t->handle, src);
-				spin_unlock(&zd_tmpl_lock);
-			}
+			memcpy(tmp, ws->tbuf, ZD_PAGE_SIZE);
 			kunmap_local(tmp);
 			zd_cache_install(t, cp);
 		}
@@ -858,7 +850,7 @@ static struct zd_tmpl *zd_tmpl_get(u16 root, u8 epoch, unsigned long va,
 	spin_unlock(&zd_tmpl_lock);
 	if (t || !create)
 		return t;
-	return zd_tmpl_create(root, epoch, va, c);
+	return zd_tmpl_create(root, epoch, va);
 }
 
 static void *zd_tmpl_map(struct zd_tmpl *t, struct zd_cpu *c, bool *cached)
@@ -1366,6 +1358,19 @@ static int zd_cpu_init(void)
 	zd_cpus = alloc_percpu(struct zd_cpu);
 	if (!zd_cpus)
 		return -ENOMEM;
+
+	mutex_init(&zd_tmpl_ws.lock);
+	zd_tmpl_ws.cws_size = zstd_cctx_workspace_bound(&zd_params.cParams);
+	zd_tmpl_ws.cbuf_size = zd_zbound;
+	zd_tmpl_ws.cws = kvzalloc(zd_tmpl_ws.cws_size, GFP_KERNEL);
+	zd_tmpl_ws.cbuf = kmalloc(zd_tmpl_ws.cbuf_size, GFP_KERNEL);
+	zd_tmpl_ws.tbuf = kmalloc(ZD_PAGE_SIZE, GFP_KERNEL);
+	if (!zd_tmpl_ws.cws || !zd_tmpl_ws.cbuf || !zd_tmpl_ws.tbuf)
+		return -ENOMEM;
+	zd_tmpl_ws.cctx = zstd_init_cctx(zd_tmpl_ws.cws, zd_tmpl_ws.cws_size);
+	if (!zd_tmpl_ws.cctx)
+		return -ENOMEM;
+
 	for_each_possible_cpu(cpu) {
 		struct zd_cpu *c = per_cpu_ptr(zd_cpus, cpu);
 
@@ -1408,6 +1413,13 @@ static void zd_cpu_exit(void)
 	}
 	free_percpu(zd_cpus);
 	zd_cpus = NULL;
+	kfree(zd_tmpl_ws.cbuf);
+	kfree(zd_tmpl_ws.tbuf);
+	kvfree(zd_tmpl_ws.cws);
+	zd_tmpl_ws.cbuf = NULL;
+	zd_tmpl_ws.tbuf = NULL;
+	zd_tmpl_ws.cws = NULL;
+	zd_tmpl_ws.cctx = NULL;
 }
 
 static int zd_cache_init(void)
