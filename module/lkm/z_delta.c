@@ -292,6 +292,14 @@ static bool zd_mm_remove_pid(pid_t pid)
 	hash_for_each(zd_mm_ht, bkt, e, node) {
 		if (e->pid != pid)
 			continue;
+		if (!e->is_root && e->root && e->root <= ZD_MAX_ROOTS) {
+			struct zd_root *r = &zd_roots[e->root - 1];
+
+			spin_lock(&zd_root_lock);
+			if (r->used && r->live_children)
+				r->live_children--;
+			spin_unlock(&zd_root_lock);
+		}
 		hash_del_rcu(&e->node);
 		if (e->is_root)
 			zd_root_retire(e->root);
@@ -422,22 +430,30 @@ static void zd_fork_probe(void *ignore, struct task_struct *parent,
 
 	rcu_read_lock();
 	e = zd_mm_lookup(parent->mm);
+	if (e) {
+		root = e->root;
+		epoch = e->epoch;
+	}
 	rcu_read_unlock();
 
 	if (!e && zd_auto_track) {
 		r = zd_root_alloc(parent->mm, false, true);
 		if (!r)
 			return;
-		zd_mm_insert(parent->mm, r->id, r->epoch, true, parent->pid);
+		if (!zd_mm_insert(parent->mm, r->id, r->epoch, true, parent->pid)) {
+			zd_root_retire(r->id);
+			return;
+		}
 		rcu_read_lock();
 		e = zd_mm_lookup(parent->mm);
+		if (e) {
+			root = e->root;
+			epoch = e->epoch;
+		}
 		rcu_read_unlock();
 	}
 	if (!e)
 		return;
-
-	root = e->root;
-	epoch = e->epoch;
 	spin_lock(&zd_root_lock);
 	if (root && root <= ZD_MAX_ROOTS) {
 		r = &zd_roots[root - 1];
