@@ -993,6 +993,7 @@ static struct zd_tmpl *zd_tmpl_create(u16 root, u8 epoch, unsigned long va,
 	}
 	zs_obj_write(zd_dev.pool, t->handle, ws->cbuf, clen);
 	t->clen = clen;
+	atomic64_add(t->clen, &zd_stats.tmpl_compr_bytes);
 
 	spin_lock_irqsave(&zd_tmpl_lock, flags);
 	old = zd_tmpl_find(root, epoch, va);
@@ -1002,7 +1003,6 @@ static struct zd_tmpl *zd_tmpl_create(u16 root, u8 epoch, unsigned long va,
 		mutex_unlock(&zd_tmpl_create_lock);
 		return old;
 	}
-	atomic64_add(t->clen, &zd_stats.tmpl_compr_bytes);
 	hash_add(zd_tmpl_ht, &t->node, zd_tmpl_hash(root, epoch, va));
 	spin_unlock_irqrestore(&zd_tmpl_lock, flags);
 
