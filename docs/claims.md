@@ -2,31 +2,42 @@
 
 ## Supported findings
 
-1. On the measured 8-app page population, generic app-only similarity saves
-   1.18–1.51% after `zram`.
-2. A zygote-template same-VA delta saves **12.58% gross** in the userspace
-   proxy and **9.28% net** in the dump analysis (9.64% in the userspace store)
-   versus `zram` Zstd when template cost is charged separately (+10.6% effective
-   compressed capacity).
-3. The kernel store prototype round-trips 6,000 pages with **zero**
-   verification failures.
-4. Content-only template search underperforms same-VA lookup (4.44%/6.85% vs.
-   8.59% on the ablation subset) and is excluded from the policy.
-5. `mmd` lowers `zram` occupancy at the cost of flash writeback and higher
-   read latency, representing a distinct memory-tiering trade-off.
-6. In the controlled 128 MiB swap-path comparison, the z_delta store is
-   83.0% smaller than zram Zstd at 16 children (93.0% payload-only); the
-   8 MiB raw template pin makes the charged footprint 9.59 MiB versus
-   9.37 MiB at 16 children and 238.7/87.0/31.2% higher at 4/8/12.  Every
-   cell reports zero verification failures.  The in-tree verifier-on
-   put/get latency is 22.74/7.29 us at 16 children; the portable module
-   measures 31.0/6.2 us on a smaller VM configuration.
+1. On the five-repetition Linux LKM matrix, CPython pre-fork is positive at
+   N=4/50% (+6.07% charged) and N=8/50% (+32.55% charged), but negative at
+   N=4/75% (−31.66%) and N=8/75% (−14.03%). The 75% cells are a measured
+   break-even boundary, not an omitted result.
+2. Redis snapshot is −7.38% at 5% mutation, +5.03% at 20%, and +7.77% at 50%.
+   zsmalloc remains within 52.14–52.35 MiB across those cells.
+3. The delta path covers 99.36–99.91% of CPython pages and 99.55–99.67% of
+   Redis pages. A high delta share does not guarantee a positive charged
+   footprint; fixed metadata and template/cache cost dominate the low-mutation
+   cells.
+4. The 512 MiB verifier-inclusive metadata envelope is 7.75 MiB: 2.00 MiB
+   slots, 2.25 MiB templates, 0.50 MiB locks, 1.00 MiB verify hashes, 1.00 MiB
+   fallback zram slots, and 1.00 MiB cache. With `verify=0`, the slot-metadata
+   subtotal is 5.75 MiB; the cache is a separate 1.00 MiB cost.
+5. The guardrail forkexec arm is +3.72% at the median. Single-process
+   throughput changes by −1.59% at the median; Cuttlefish VM jitter makes a
+   single per-run overhead percentage misleading.
+6. The 1 MiB cache has the lowest five-repetition total charged footprint
+   (43.93 MiB median) and is the default. Larger caches increase total memory
+   in this matrix.
+7. The host-zstd content proxy reports 14.45×/12.97×/7.59× VA compression at
+   1/64/512 B mutation and 1.76× at 2 KiB, where the module prefilter rejects
+   the candidate class. The guest zlib run is reported separately.
+8. The earlier Android userspace characterization remains valid as separate
+   evidence: 1.18–1.51% generic app-only similarity, 12.58% gross template
+   delta, and 9.28%/9.64% net after charging template cost.
 
 ## Out of scope
 
-- Device-wide physical-RAM reduction beyond the controlled comparison, or a
-  full `zram` replacement.
-- Net savings at or above 10% (template-charged net is 9.28% dump, 9.64% store).
-- Direct numerical comparison with AgentZip or Sparrow (no runnable Android
-  artifacts are available).
-- Hardware validation on physical ARM64/UFS devices.
+- A claim that z_delta replaces zram or reduces device-wide physical RAM.
+- Positive savings at all mutation rates: 75% CPython and Redis 5% are below
+  break-even.
+- `zram-zstd-dict` or `ksm+zram-zstd` results on this guest; it lacks the zstd
+  CLI and KSM.
+- CloudLab x86_64 or Raspberry Pi 4 bare-metal results; those runs are not yet
+  collected.
+- A direct runnable comparison with AgentZip or Sparrow on the same Android
+  stack.
+- Persisting template addresses across reboots; addresses are boot-local.
