@@ -1086,10 +1086,11 @@ static struct zd_tmpl *zd_tmpl_get(u16 root, u32 epoch, unsigned long va,
 				   struct page *src_page)
 {
 	struct zd_tmpl *t;
+	unsigned long flags;
 
-	spin_lock(&zd_tmpl_lock);
+	spin_lock_irqsave(&zd_tmpl_lock, flags);
 	t = zd_tmpl_find(root, epoch, va);
-	spin_unlock(&zd_tmpl_lock);
+	spin_unlock_irqrestore(&zd_tmpl_lock, flags);
 	if (t || !create)
 		return t;
 	return zd_tmpl_create(c, root, epoch, va, src_page);
@@ -1117,13 +1118,9 @@ static void *zd_tmpl_map(struct zd_tmpl *t, struct zd_cpu *c, bool *cached)
 
 	*cached = false;
 	atomic64_inc(&zd_stats.tmpl_cache_misses);
-	spin_lock(&zd_tmpl_lock);
 	p = zs_obj_read_begin(zd_dev.pool, t->handle, c->xbuf);
-	spin_unlock(&zd_tmpl_lock);
 	zd_decompress_page(c, c->tbuf, p, t->clen);
-	spin_lock(&zd_tmpl_lock);
 	zs_obj_read_end(zd_dev.pool, t->handle, p);
-	spin_unlock(&zd_tmpl_lock);
 	return c->tbuf;
 }
 
@@ -1194,7 +1191,7 @@ static int zd_store(unsigned long index, struct page *page)
 	int ret;
 
 	if (zd_verify)
-		hash = xxh64(page_address(page), ZD_PAGE_SIZE, 0) | 1;
+		hash = 0;
 
 	t0 = ktime_get_ns();
 	mutex_lock(&c->lock);
@@ -1204,6 +1201,8 @@ static int zd_store(unsigned long index, struct page *page)
 				from_root ? page : NULL);
 
 	src = kmap_local_page(page);
+	if (zd_verify)
+		hash = xxh64(src, ZD_PAGE_SIZE, 0) | 1;
 	if (t) {
 		tmpl = (u32)(t - zd_tmpls) + 1;
 		tp = zd_tmpl_map(t, c, &cached);
@@ -1365,9 +1364,7 @@ static int zd_load(unsigned long index, struct page *page)
 	} else {
 		bool read_closed = false;
 
-		spin_lock(&zd_tmpl_lock);
 		src = zs_obj_read_begin(zd_dev.pool, slot.handle, c->xbuf);
-		spin_unlock(&zd_tmpl_lock);
 		if (slot.flags == ZD_SLOT_DELTA) {
 			u8 *tmp = c->dbuf;
 
@@ -1376,9 +1373,7 @@ static int zd_load(unsigned long index, struct page *page)
 			else
 				ret = zd_decompress_page(c, tmp, src, slot.clen);
 			/* End the zspage read before mapping the template. */
-			spin_lock(&zd_tmpl_lock);
 			zs_obj_read_end(zd_dev.pool, slot.handle, src);
-			spin_unlock(&zd_tmpl_lock);
 			src = NULL;
 			read_closed = true;
 			if (!ret) {
@@ -1397,21 +1392,18 @@ static int zd_load(unsigned long index, struct page *page)
 		} else {
 			ret = zd_decompress_page(c, dst, src, slot.clen);
 		}
-		if (!read_closed) {
-			spin_lock(&zd_tmpl_lock);
+		if (!read_closed)
 			zs_obj_read_end(zd_dev.pool, slot.handle, src);
-			spin_unlock(&zd_tmpl_lock);
-		}
 	}
 out:
 	if (t)
 		zd_tmpl_put(t);
-	kunmap_local(dst);
 	if (!ret && zd_verify && slot_hash) {
-		hash = xxh64(page_address(page), ZD_PAGE_SIZE, 0) | 1;
+		hash = xxh64(dst, ZD_PAGE_SIZE, 0) | 1;
 		if (hash != slot_hash)
 			atomic64_inc(&zd_stats.verify_mismatch);
 	}
+	kunmap_local(dst);
 	atomic64_add(ktime_get_ns() - t0, &zd_stats.get_ns);
 	mutex_unlock(&c->lock);
 	return ret;
@@ -1481,7 +1473,7 @@ static int zd_disk_init(void)
 		.physical_block_size = ZD_PAGE_SIZE,
 		.io_min = ZD_PAGE_SIZE,
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 11, 0)
-		.features = BLK_FEAT_SYNCHRONOUS | BLK_FEAT_NOWAIT,
+		.features = BLK_FEAT_SYNCHRONOUS,
 #endif
 	};
 	struct gendisk *disk;
